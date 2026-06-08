@@ -1,5 +1,6 @@
 [Unit]
 Description=Thermal Daemon Service
+Documentation=man:thermald(8)
 ConditionVirtualization=no
 After=sys-class-powercap.device
 
