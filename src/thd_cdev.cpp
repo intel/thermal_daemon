@@ -266,7 +266,7 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 		int _max_state) {
 
 	time_t tm;
-	int ret;
+	long long ret;
 	bool cut_only = false;
 
 	if (!state && in_min_state() && zone_trip_limits.size() == 0) {
@@ -621,12 +621,15 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 				ret = get_min_state();
 		}
 		if (state && pid_param->gradual_release) {
-			if (!pid_arbitrate(&ret, zone_id, trip_id, cut_only)) {
+			int arbitrated = (int) ret;
+
+			if (!pid_arbitrate(&arbitrated, zone_id, trip_id, cut_only)) {
 				/* Not a cut: the owner's PID drives the state */
 				last_action_time = prev_action_time;
 				last_state = prev_state;
 				return THD_SUCCESS;
 			}
+			ret = arbitrated;
 		}
 
 		bool releasing = (state == 0 && pid_param->gradual_release
@@ -766,10 +769,10 @@ bool cthd_cdev::pid_arbitrate(int *state, int zone_id, int trip_id,
  *   The PID's integral part is slow, this bounds the overshoot after a fast
  *   rise.
  */
-int cthd_cdev::pid_gradual_bound(int delta, bool inverted, int trip_temp,
+long long cthd_cdev::pid_gradual_bound(long long delta, bool inverted, int trip_temp,
 		int set_point, int temperature, cthd_pid &pid) {
 	/* > 0: more cooling */
-	long long cool = inverted ? -(long long) delta : delta;
+	long long cool = inverted ? -delta : delta;
 
 	if (temperature > set_point && cool < 0)
 		cool = 0;
@@ -795,7 +798,7 @@ int cthd_cdev::pid_gradual_bound(int delta, bool inverted, int trip_temp,
 	if (cool > INT_MAX / 2)
 		cool = INT_MAX / 2;
 
-	return (int) (inverted ? -cool : cool);
+	return inverted ? -cool : cool;
 }
 
 /*

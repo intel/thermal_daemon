@@ -151,7 +151,7 @@ public:
 	}
 	zone_trip_limits_t *find_zone_trip_limit(int zone_id, int trip_id);
 	bool pid_arbitrate(int *state, int zone_id, int trip_id, bool cut_only);
-	int pid_gradual_bound(int delta, bool inverted, int trip_temp,
+	long long pid_gradual_bound(long long delta, bool inverted, int trip_temp,
 			int set_point, int temperature, cthd_pid &pid);
 	virtual int thd_cdev_set_min_state(int zone_id, int trip_id);
 
