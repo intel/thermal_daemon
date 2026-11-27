@@ -342,6 +342,10 @@ difference is what the output is applied to:
 The `±` is the inverted-range handling again. Configure via `<PidControl>` in
 `thermal-conf.xml`, either per trip-cdev binding or per cooling device.
 
+The PID measures the sample interval in whole seconds of `CLOCK_BOOTTIME`: a
+wall clock change doesn't affect it, and a suspend counts as time passed, so
+the error change across a suspend is spread over the whole suspend.
+
 ---
 
 ## 7. The adaptive engine (`--adaptive`)
