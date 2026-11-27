@@ -346,6 +346,23 @@ The PID measures the sample interval in whole seconds of `CLOCK_BOOTTIME`: a
 wall clock change doesn't affect it, and a suspend counts as time passed, so
 the error change across a suspend is spread over the whole suspend.
 
+For gradual ITMT trips, `BackstopOffset` sets the distance above the trip
+where the minimum cut starts doubling on successive samples (0..5000
+millicelsius, default 1000). Zero disables it: then only the PID cuts
+PL1, even far above the trip. `AllowRaiseAboveSetPoint` (0 or 1,
+default 0) lets a falling temperature raise PL1 while the trip is
+active and the temperature is above the set point. With two sensors on
+one PL1, only the sensor that owns the limit raises it, and not past
+the last limit that another sensor above its set point asked for.
+
+`CutFromLastLimit` (0 or 1, default 0) selects the base for a cut.
+Zero uses the state the cooling device reports, which for RAPL can be
+the measured package power. One uses the last requested limit. It is
+not read back, so a limit changed by firmware or
+another program is not seen. A load that draws much less than the limit
+is not limited until the limit has come down to it; with the backstop
+off that can take minutes.
+
 ---
 
 ## 7. The adaptive engine (`--adaptive`)
