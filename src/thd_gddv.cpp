@@ -2180,7 +2180,9 @@ int cthd_gddv::format_dv_filename(std::stringstream& file_name)
 // This is for test only and hence conditionally compiled
 // This file is stored at TDCONFDIR
 
-#define MAX_GDDV_FILE_SIZE	(4 * 1024)
+/* As large as a decompressed vault may be: an uncompressed vault file
+ * holds as much as a compressed one does after decompression */
+#define MAX_GDDV_FILE_SIZE	MAX_DATA_VAULT_SIZE
 
 std::unique_ptr<char[]> cthd_gddv::gddv_load(size_t *size)
 {
