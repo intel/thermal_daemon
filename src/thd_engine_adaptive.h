@@ -131,6 +131,17 @@ public:
 		return gddv.search_idsp(name);
 	}
 
+	int set_oem_condition(int index, int value) override
+	{
+		return gddv.set_oem_override(index, value);
+	}
+
+	int clear_oem_conditions() override
+	{
+		gddv.clear_oem_overrides();
+		return THD_SUCCESS;
+	}
+
 	int thd_engine_init(bool ignore_cpuid_check, bool adaptive) override;
 	int thd_engine_start() override;
 	void update_engine_state() override;

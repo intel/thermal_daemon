@@ -32,6 +32,7 @@
 #endif
 
 #include <ctime>
+#include <map>
 #include <memory>
 #include "thd_engine.h"
 #include "thd_trt_art_reader.h"
@@ -316,6 +317,8 @@ private:
 	int compare_condition(const struct condition& condition, int value);
 	int compare_time(const struct condition& condition);
 	int evaluate_oem_condition(const struct condition& condition);
+	/* odvp<index> values set through D-Bus, used instead of the firmware's */
+	std::map<int, int> oem_overrides;
 	int evaluate_temperature_condition(struct condition &condition);
 	int evaluate_ac_condition(const struct condition& condition);
 	int evaluate_lid_condition(const struct condition& condition);
@@ -350,6 +353,11 @@ private:
 	int get_trip_temp(const std::string& name, trip_point_type_t type);
 
 public:
+	/* Highest odvp index a condition can refer to: Oem0-5 are 0-5, the
+	 * OEM condition range (OEM_CONDITION_BASE_ID ...) starts at 6 */
+	static constexpr int max_oem_index = 6 + (SW_OEM_CONDITION_BASE_ID - OEM_CONDITION_BASE_ID) - 1;
+	int set_oem_override(int index, int value);
+	void clear_oem_overrides();
 #ifndef ANDROID
 	cthd_gddv() :
 			upower_client(

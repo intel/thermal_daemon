@@ -250,6 +250,14 @@ public:
 	virtual int search_idsp(const std::string& name) {
 		return THD_ERROR;
 	}
+	/* Adaptive engine: evaluate OEM condition odvp<index> as value,
+	 * until cleared. Call with the engine lock held. */
+	virtual int set_oem_condition(int index, int value) {
+		return THD_ERROR;
+	}
+	virtual int clear_oem_conditions() {
+		return THD_ERROR;
+	}
 	cthd_zone *search_zone(const std::string& name);
 	cthd_cdev *search_cdev(const std::string& name);
 	cthd_cdev *match_cdev(const std::string& name);

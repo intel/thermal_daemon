@@ -1096,6 +1096,45 @@ thd_dbus_handle_method_call(GDBusConnection       *connection,
 		return;
 	}
 
+	if (g_strcmp0(method_name, "SetOemCondition") == 0) {
+		guint index;
+		gint value;
+
+		g_variant_get(parameters, "(ui)", &index, &value);
+
+		thd_engine->thd_engine_lock();
+		int ret = index > (guint) INT_MAX ? THD_ERROR :
+				thd_engine->set_oem_condition((int) index, value);
+		thd_engine->thd_engine_unlock();
+
+		if (ret != THD_SUCCESS) {
+			g_dbus_method_invocation_return_error(invocation,
+					G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS,
+					"SetOemCondition: needs adaptive mode and an "
+					"OEM variable index of 0-%d", cthd_gddv::max_oem_index);
+			return;
+		}
+
+		g_dbus_method_invocation_return_value(invocation, nullptr);
+		return;
+	}
+
+	if (g_strcmp0(method_name, "ClearOemConditions") == 0) {
+		thd_engine->thd_engine_lock();
+		int ret = thd_engine->clear_oem_conditions();
+		thd_engine->thd_engine_unlock();
+
+		if (ret != THD_SUCCESS) {
+			g_dbus_method_invocation_return_error(invocation,
+					G_DBUS_ERROR, G_DBUS_ERROR_FAILED,
+					"ClearOemConditions: needs adaptive mode");
+			return;
+		}
+
+		g_dbus_method_invocation_return_value(invocation, nullptr);
+		return;
+	}
+
 	if (g_strcmp0(method_name, "SetUserMaxTemperature") == 0) {
 		gboolean ret;
 		g_autofree gchar *zone_name = nullptr;

@@ -1746,6 +1746,26 @@ int cthd_gddv::compare_time(const struct condition& condition) {
 	}
 }
 
+/*
+ * Evaluate odvp<index> as value instead of reading it from the firmware,
+ * until cleared: lets OEM conditions be tried (D-Bus SetOemCondition).
+ */
+int cthd_gddv::set_oem_override(int index, int value) {
+	if (index < 0 || index > max_oem_index)
+		return THD_ERROR;
+
+	oem_overrides[index] = value;
+	thd_log_info("OEM condition odvp%d simulated as %d\n", index, value);
+
+	return THD_SUCCESS;
+}
+
+void cthd_gddv::clear_oem_overrides() {
+	if (!oem_overrides.empty())
+		thd_log_info("OEM conditions read from the firmware again\n");
+	oem_overrides.clear();
+}
+
 int cthd_gddv::evaluate_oem_condition(const struct condition& condition) {
 	csys_fs sysfs(int3400_base_path);
 	int oem_condition = -1;
@@ -1757,6 +1777,10 @@ int cthd_gddv::evaluate_oem_condition(const struct condition& condition) {
 		oem_condition = (int) condition.condition - OEM_CONDITION_BASE_ID + 6;
 
 	if (oem_condition != -1) {
+		auto simulated = oem_overrides.find(oem_condition);
+		if (simulated != oem_overrides.end())
+			return compare_condition(condition, simulated->second);
+
 		std::string filename = "odvp" + std::to_string(oem_condition);
 		int value;
 		if (sysfs.read(filename, &value) < 0) {
