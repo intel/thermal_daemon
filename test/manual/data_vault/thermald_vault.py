@@ -14,6 +14,8 @@ tables can be edited and tried without changing the firmware:
     thermald_vault.py check edited.json                # thermald's parser
     sudo thermald_vault.py install edited.json --restart
     sudo thermald_vault.py uninstall --restart         # back to firmware
+    sudo thermald_vault.py set-oem 0 3                 # try Oem0 = 3
+    sudo thermald_vault.py clear-oem
 
 export reads the vault from sysfs (root) or a file, build writes one.
 VAULT and DESC arguments take either a vault (.bin) or a JSON
@@ -266,6 +268,27 @@ def features_note():
               "file" % FEATURES)
 
 
+def thermald_call(method, *args):
+    cmd = ["gdbus", "call", "--system", "--dest", "org.freedesktop.thermald",
+           "--object-path", "/org/freedesktop/thermald", "--method",
+           "org.freedesktop.thermald." + method] + list(args)
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode:
+        sys.exit("%s failed: %s\n(needs root, thermald --dbus-enable and "
+                 "DbusControl 1 in %s)" % (method, r.stderr.strip(), FEATURES))
+
+
+def cmd_set_oem(a):
+    thermald_call("SetOemCondition", "uint32 %d" % a.index, "int32 %d" % a.value)
+    print("odvp%d simulated as %d; thermald re-evaluates the conditions "
+          "within its poll interval" % (a.index, a.value))
+
+
+def cmd_clear_oem(a):
+    thermald_call("ClearOemConditions")
+    print("OEM conditions read from the firmware again")
+
+
 def cmd_install(a):
     desc, data = load(a.desc)
     path = dv.firmware_path(dv.dmi_values())
@@ -328,6 +351,15 @@ def main():
                        "uses on this machine")
     p.add_argument("--dmi", default="/sys/class/dmi/id")
     p.set_defaults(fn=cmd_name)
+    p = sub.add_parser("set-oem", help="simulate an OEM variable (odvpN) "
+                       "in the running thermald (D-Bus)")
+    p.add_argument("index", type=int, help="0-5: Oem0-Oem5, 6 and up: OEM "
+                   "conditions from 0x1000")
+    p.add_argument("value", type=int)
+    p.set_defaults(fn=cmd_set_oem)
+    p = sub.add_parser("clear-oem", help="use the firmware's OEM variables "
+                       "again")
+    p.set_defaults(fn=cmd_clear_oem)
     p = sub.add_parser("install", help="install as this machine's vault")
     p.add_argument("desc")
     p.add_argument("--restart", action="store_true")

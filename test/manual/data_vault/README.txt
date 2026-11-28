@@ -25,6 +25,7 @@ read, edited and tried, here or on another machine:
 	sudo ./thermald_vault.py install edited.json --restart
 	sudo ./thermald_vault.py uninstall --restart # back to the firmware's
 	./thermald_vault.py name                     # the file name used here
+	sudo ./thermald_vault.py set-oem 0 3         # try an OEM mode, see below
 	./thermald_vault.py build edited.json -o edited.bin
 
 Arguments that take a description also take a vault file (.bin).
@@ -79,6 +80,24 @@ The tables, briefly:
   ITMT  skin trips with a PL1 range; thermald only uses them if IDSP has
         the ITMT (or ITMT3) UUID.
   VSCT, VSPT  virtual sensors: weighted sums of sensors, polling periods.
+
+Simulating OEM conditions
+-------------------------
+
+Targets often depend on OEM variables (ODVP, conditions Oem0-Oem5 and
+the OEM conditions from ID 0x1000), which the firmware or OEM software
+sets, e.g. for a thermal mode. To try such targets, thermald can be told
+to use another value, through D-Bus, until cleared or restarted:
+
+	sudo ./thermald_vault.py set-oem 0 3     # Oem0 (odvp0) = 3
+	sudo ./thermald_vault.py set-oem 6 1     # condition 0x1000 (odvp6) = 1
+	sudo ./thermald_vault.py clear-oem
+
+This needs thermald in adaptive mode with --dbus-enable and
+<DbusControl>1</DbusControl> in thermald-features.xml (off by default);
+the D-Bus policy allows only root. The methods are SetOemCondition(u
+index, i value) and ClearOemConditions() on org.freedesktop.thermald.
+"show" lists OEM conditions from 0x1000 as Oem(odvpN).
 
 Examples
 --------
