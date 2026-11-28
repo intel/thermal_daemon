@@ -1,0 +1,92 @@
+{
+ "format": "thermald-dtt-vault/1",
+ "comment": "Several entries on one sensor: thermald interpolates the limit between them (47 C: 22 W) and steps PL1 by step size x limit or unlimit coefficient per sample period (10 s).",
+ "items": [
+  {
+   "key": "/participants/TCPU.D0/ppcc",
+   "value_type": 7,
+   "ppcc": {
+    "revision": 2,
+    "limits": [
+     {
+      "index": 0,
+      "pl_min": 10000,
+      "pl_max": 28000,
+      "time_window_min": 28000,
+      "time_window_max": 32000,
+      "step": 500
+     },
+     {
+      "index": 1,
+      "pl_min": 15000,
+      "pl_max": 64000,
+      "time_window_min": 0,
+      "time_window_max": 0,
+      "step": 500
+     }
+    ]
+   }
+  },
+  {
+   "key": "/participants/IETM.D0/psvt",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN2",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 44,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": 28000,
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     },
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN2",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 46,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": 24000,
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     },
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN2",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 48,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": 20000,
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     },
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN2",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 50,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": 17000,
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  }
+ ]
+}

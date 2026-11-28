@@ -1,0 +1,156 @@
+{
+ "format": "thermald-dtt-vault/1",
+ "comment": "A target that tells the firmware about the selected mode (NotifyPlatform: IETM.IMOK(argument)); thermald also answers keep-alive requests with this value while it is active.",
+ "items": [
+  {
+   "key": "/participants/TCPU.D0/ppcc",
+   "value_type": 7,
+   "ppcc": {
+    "revision": 2,
+    "limits": [
+     {
+      "index": 0,
+      "pl_min": 10000,
+      "pl_max": 28000,
+      "time_window_min": 28000,
+      "time_window_max": 32000,
+      "step": 500
+     },
+     {
+      "index": 1,
+      "pl_min": 15000,
+      "pl_max": 64000,
+      "time_window_min": 0,
+      "time_window_max": 0,
+      "step": 500
+     }
+    ]
+   }
+  },
+  {
+   "key": "/participants/IETM.D0/psvt",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 95,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MIN",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     },
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.PC00.TCPU",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 100,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MIN",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/export/apct",
+   "value_type": 7,
+   "apct": {
+    "version": 2,
+    "sets": [
+     {
+      "target": 1,
+      "conditions": [
+       {
+        "condition": "Power_source",
+        "device": "\\_SB_.IETM",
+        "domain": 14,
+        "comparison": "EQUAL",
+        "argument": 1
+       }
+      ]
+     },
+     {
+      "target": 2,
+      "conditions": [
+       {
+        "condition": "Default",
+        "device": "1",
+        "domain": 1,
+        "comparison": "EQUAL",
+        "argument": 1
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/export/apat",
+   "value_type": 7,
+   "apat": {
+    "version": 2,
+    "entries": [
+     {
+      "target_id": 1,
+      "name": "battery",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "PSVT",
+      "argument": "IETM.D0"
+     },
+     {
+      "target_id": 1,
+      "name": "battery",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "15000"
+     },
+     {
+      "target_id": 1,
+      "name": "battery",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "NotifyPlatform",
+      "argument": "1"
+     },
+     {
+      "target_id": 2,
+      "name": "ac",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "PSVT",
+      "argument": "IETM.D0"
+     },
+     {
+      "target_id": 2,
+      "name": "ac",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "28000"
+     },
+     {
+      "target_id": 2,
+      "name": "ac",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "NotifyPlatform",
+      "argument": "2"
+     }
+    ]
+   }
+  }
+ ]
+}

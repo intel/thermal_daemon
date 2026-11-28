@@ -1,0 +1,212 @@
+{
+ "format": "thermald-dtt-vault/1",
+ "comment": "A target selected by temperature held for some time: 'sustained' once SEN3 has been at or above 45 C for 60 s (operation FOR, then a Time condition), back to 'normal' below 43 C.",
+ "items": [
+  {
+   "key": "/participants/TCPU.D0/ppcc",
+   "value_type": 7,
+   "ppcc": {
+    "revision": 2,
+    "limits": [
+     {
+      "index": 0,
+      "pl_min": 10000,
+      "pl_max": 28000,
+      "time_window_min": 28000,
+      "time_window_max": 32000,
+      "step": 500
+     },
+     {
+      "index": 1,
+      "pl_min": 15000,
+      "pl_max": 64000,
+      "time_window_min": 0,
+      "time_window_max": 0,
+      "step": 500
+     }
+    ]
+   }
+  },
+  {
+   "key": "/participants/IETM.D0/psvt",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 95,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MIN",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     },
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.PC00.TCPU",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 100,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MIN",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/tables/psvt/normal",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 46,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MAX",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/tables/psvt/sustained",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 43,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MAX",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/export/apct",
+   "value_type": 7,
+   "apct": {
+    "version": 2,
+    "sets": [
+     {
+      "target": 2,
+      "conditions": [
+       {
+        "condition": "Temperature",
+        "device": "\\_SB_.IETM.SEN3",
+        "domain": 0,
+        "comparison": "GREATER_OR_EQUAL",
+        "argument": 3182,
+        "operation": "FOR"
+       },
+       {
+        "condition": "Time",
+        "device": "\\_SB_.IETM",
+        "domain": 14,
+        "comparison": "GREATER_OR_EQUAL",
+        "argument": 60,
+        "operation": "AND"
+       },
+       {
+        "condition": "Default",
+        "device": "1",
+        "domain": 1,
+        "comparison": "EQUAL",
+        "argument": 1
+       }
+      ]
+     },
+     {
+      "target": 1,
+      "conditions": [
+       {
+        "condition": "Temperature",
+        "device": "\\_SB_.IETM.SEN3",
+        "domain": 0,
+        "comparison": "LESSER_OR_EQUAL",
+        "argument": 3162
+       }
+      ]
+     },
+     {
+      "target": 1,
+      "conditions": [
+       {
+        "condition": "Default",
+        "device": "1",
+        "domain": 1,
+        "comparison": "EQUAL",
+        "argument": 1
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/export/apat",
+   "value_type": 7,
+   "apat": {
+    "version": 2,
+    "entries": [
+     {
+      "target_id": 1,
+      "name": "normal",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "PSVT",
+      "argument": "normal"
+     },
+     {
+      "target_id": 1,
+      "name": "normal",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "28000"
+     },
+     {
+      "target_id": 2,
+      "name": "sustained",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "PSVT",
+      "argument": "sustained"
+     },
+     {
+      "target_id": 2,
+      "name": "sustained",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "20000"
+     }
+    ]
+   }
+  }
+ ]
+}

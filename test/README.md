@@ -75,7 +75,9 @@ checks and [Manual tests](#manual-tests) for the older hand-run tests.
       manual/
         emulation/     emul_temp driven scripts and their XML configs
         configs/       thermal_conf.xml.N walkthrough (test_cases.txt)
-        data_vault/    reproducing another machine's DTT tables, sample
+        data_vault/    data vaults as JSON: thermald_vault.py (export, edit,
+                       build, install), examples; reproducing another
+                       machine's DTT tables, sample
                        vault, gddv_tests/ generator
 
 Debug collection and plotting scripts are not tests; they are in

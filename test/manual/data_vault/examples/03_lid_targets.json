@@ -1,0 +1,200 @@
+{
+ "format": "thermald-dtt-vault/1",
+ "comment": "Targets by lid state (lid switch input device): lid closed selects 'closed' (lower limits, skin trip 40 C), otherwise 'open' (45 C).",
+ "items": [
+  {
+   "key": "/participants/TCPU.D0/ppcc",
+   "value_type": 7,
+   "ppcc": {
+    "revision": 2,
+    "limits": [
+     {
+      "index": 0,
+      "pl_min": 10000,
+      "pl_max": 28000,
+      "time_window_min": 28000,
+      "time_window_max": 32000,
+      "step": 500
+     },
+     {
+      "index": 1,
+      "pl_min": 15000,
+      "pl_max": 64000,
+      "time_window_min": 0,
+      "time_window_max": 0,
+      "step": 500
+     }
+    ]
+   }
+  },
+  {
+   "key": "/participants/IETM.D0/psvt",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 95,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MIN",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     },
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.PC00.TCPU",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 100,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MIN",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/tables/psvt/closed",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 40,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MAX",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/tables/psvt/open",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 45,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MAX",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/export/apct",
+   "value_type": 7,
+   "apct": {
+    "version": 2,
+    "sets": [
+     {
+      "target": 1,
+      "conditions": [
+       {
+        "condition": "Lid_state",
+        "device": "\\_SB_.IETM",
+        "domain": 14,
+        "comparison": "EQUAL",
+        "argument": 0
+       }
+      ]
+     },
+     {
+      "target": 2,
+      "conditions": [
+       {
+        "condition": "Default",
+        "device": "1",
+        "domain": 1,
+        "comparison": "EQUAL",
+        "argument": 1
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/export/apat",
+   "value_type": 7,
+   "apat": {
+    "version": 2,
+    "entries": [
+     {
+      "target_id": 1,
+      "name": "closed",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "PSVT",
+      "argument": "closed"
+     },
+     {
+      "target_id": 1,
+      "name": "closed",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "15000"
+     },
+     {
+      "target_id": 1,
+      "name": "closed",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL2PowerLimit",
+      "argument": "30000"
+     },
+     {
+      "target_id": 2,
+      "name": "open",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "PSVT",
+      "argument": "open"
+     },
+     {
+      "target_id": 2,
+      "name": "open",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "28000"
+     },
+     {
+      "target_id": 2,
+      "name": "open",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL2PowerLimit",
+      "argument": "64000"
+     }
+    ]
+   }
+  }
+ ]
+}

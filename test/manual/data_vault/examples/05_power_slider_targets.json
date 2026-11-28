@@ -1,0 +1,258 @@
+{
+ "format": "thermald-dtt-vault/1",
+ "comment": "Targets by the power slider (power-profiles-daemon: 25 power-saver, 75 balanced, 100 performance), each with its PL1 range.",
+ "items": [
+  {
+   "key": "/participants/TCPU.D0/ppcc",
+   "value_type": 7,
+   "ppcc": {
+    "revision": 2,
+    "limits": [
+     {
+      "index": 0,
+      "pl_min": 10000,
+      "pl_max": 28000,
+      "time_window_min": 28000,
+      "time_window_max": 32000,
+      "step": 500
+     },
+     {
+      "index": 1,
+      "pl_min": 15000,
+      "pl_max": 64000,
+      "time_window_min": 0,
+      "time_window_max": 0,
+      "step": 500
+     }
+    ]
+   }
+  },
+  {
+   "key": "/participants/IETM.D0/psvt",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 95,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MIN",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     },
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.PC00.TCPU",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 100,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MIN",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/tables/psvt/quiet",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 40,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MAX",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/tables/psvt/balanced",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 45,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MAX",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/tables/psvt/perf",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 48,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MAX",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/export/apct",
+   "value_type": 7,
+   "apct": {
+    "version": 2,
+    "sets": [
+     {
+      "target": 1,
+      "conditions": [
+       {
+        "condition": "Power_slider",
+        "device": "\\_SB_.IETM",
+        "domain": 14,
+        "comparison": "EQUAL",
+        "argument": 25
+       }
+      ]
+     },
+     {
+      "target": 3,
+      "conditions": [
+       {
+        "condition": "Power_slider",
+        "device": "\\_SB_.IETM",
+        "domain": 14,
+        "comparison": "EQUAL",
+        "argument": 100
+       }
+      ]
+     },
+     {
+      "target": 2,
+      "conditions": [
+       {
+        "condition": "Default",
+        "device": "1",
+        "domain": 1,
+        "comparison": "EQUAL",
+        "argument": 1
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/export/apat",
+   "value_type": 7,
+   "apat": {
+    "version": 2,
+    "entries": [
+     {
+      "target_id": 1,
+      "name": "power-saver",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "PSVT",
+      "argument": "quiet"
+     },
+     {
+      "target_id": 1,
+      "name": "power-saver",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "12000"
+     },
+     {
+      "target_id": 1,
+      "name": "power-saver",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MIN",
+      "argument": "10000"
+     },
+     {
+      "target_id": 2,
+      "name": "balanced",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "PSVT",
+      "argument": "balanced"
+     },
+     {
+      "target_id": 2,
+      "name": "balanced",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "20000"
+     },
+     {
+      "target_id": 2,
+      "name": "balanced",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MIN",
+      "argument": "12000"
+     },
+     {
+      "target_id": 3,
+      "name": "performance",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "PSVT",
+      "argument": "perf"
+     },
+     {
+      "target_id": 3,
+      "name": "performance",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "28000"
+     },
+     {
+      "target_id": 3,
+      "name": "performance",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MIN",
+      "argument": "15000"
+     }
+    ]
+   }
+  }
+ ]
+}

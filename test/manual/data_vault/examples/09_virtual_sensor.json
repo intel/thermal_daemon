@@ -1,0 +1,106 @@
+{
+ "format": "thermald-dtt-vault/1",
+ "comment": "A virtual sensor VS1 = 0.6 x SEN1 + 0.4 x SEN2, polled every 2 s (VSCT, VSPT), used by a PSVT entry like any sensor.",
+ "items": [
+  {
+   "key": "/participants/TCPU.D0/ppcc",
+   "value_type": 7,
+   "ppcc": {
+    "revision": 2,
+    "limits": [
+     {
+      "index": 0,
+      "pl_min": 10000,
+      "pl_max": 28000,
+      "time_window_min": 28000,
+      "time_window_max": 32000,
+      "step": 500
+     },
+     {
+      "index": 1,
+      "pl_min": 15000,
+      "pl_max": 64000,
+      "time_window_min": 0,
+      "time_window_max": 0,
+      "step": 500
+     }
+    ]
+   }
+  },
+  {
+   "key": "/participants/VS1.D0/vsct",
+   "value_type": 7,
+   "vsct": {
+    "version": 1,
+    "entries": [
+     {
+      "target": "\\_SB_.IETM.SEN1",
+      "domain_type": 0,
+      "coeff_type": 0,
+      "coeff": 600,
+      "operation": 0,
+      "alpha": 1000,
+      "trigger_point": 0
+     },
+     {
+      "target": "\\_SB_.IETM.SEN2",
+      "domain_type": 0,
+      "coeff_type": 0,
+      "coeff": 400,
+      "operation": 0,
+      "alpha": 1000,
+      "trigger_point": 0
+     }
+    ]
+   }
+  },
+  {
+   "key": "/participants/VS1.D0/vspt",
+   "value_type": 7,
+   "vspt": {
+    "version": 1,
+    "entries": [
+     {
+      "temperature_c": 0,
+      "sample_period": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/participants/IETM.D0/psvt",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.VS1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 44,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MAX",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     },
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.PC00.TCPU",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 100,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MIN",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  }
+ ]
+}
