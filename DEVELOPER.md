@@ -590,7 +590,6 @@ adaptive mode tears everything down.
 temperatures and trips from a debug log;
 [tools/thermal_temp_dump.py](tools/thermal_temp_dump.py) and
 [tools/thermal_config_dump.py](tools/thermal_config_dump.py) are also useful.
-`ThermalMonitor` (a separate GUI, referenced from the man page) talks over D-Bus.
 
 ### Testing
 
