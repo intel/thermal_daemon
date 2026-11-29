@@ -582,13 +582,13 @@ int cthd_parse::parse_cooling_devs(xmlNode * a_node, xmlDoc *doc,
 int cthd_parse::parse_thermal_zones(xmlNode * a_node, xmlDoc *doc,
 		thermal_info_t *info_ptr) {
 	xmlNode *cur_node = nullptr;
-	thermal_zone_t zone;
 
 	for (cur_node = a_node; cur_node; cur_node = cur_node->next) {
 		if (cur_node->type == XML_ELEMENT_NODE) {
 			DEBUG_PARSER_PRINT("node type: Element, name: %s value: %s\n", cur_node->name, xmlNodeListGetString(doc, cur_node->xmlChildrenNode, 1));
 			if (!thd_strcasecmp_n((const char*) cur_node->name, "ThermalZone")) {
-				zone.trip_pts.clear();
+				thermal_zone_t zone;
+
 				parse_new_zone(cur_node->children, doc, &zone);
 				info_ptr->zones.push_back(zone);
 			}

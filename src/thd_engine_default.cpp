@@ -476,7 +476,10 @@ int cthd_engine_default::read_thermal_zones() {
 			if (!zone_config)
 				continue;
 			thd_log_debug("Look for Zone  [%s]\n", zone_config->type.c_str());
-			cthd_zone *zone = search_zone(zone_config->type);
+			// A zone without a Type is a zone of its own, not the one
+			// before it without a Type
+			cthd_zone *zone = zone_config->type.empty() ? nullptr
+					: search_zone(zone_config->type);
 			if (zone) {
 				activate = false;
 				thd_log_info("Zone already present %s\n",
