@@ -874,7 +874,6 @@ int cthd_parse::parse_new_platform(xmlNode * a_node, xmlDoc *doc,
 		thermal_info_t *info_ptr) {
 	xmlNode *cur_node = nullptr;
 	unsigned char *tmp_value;
-	thermal_info_t info = {};
 
 	for (cur_node = a_node; cur_node; cur_node = cur_node->next) {
 		if (cur_node->type == XML_ELEMENT_NODE) {
@@ -882,11 +881,8 @@ int cthd_parse::parse_new_platform(xmlNode * a_node, xmlDoc *doc,
 			tmp_value = (unsigned char*) xmlNodeListGetString(doc,
 					cur_node->xmlChildrenNode, 1);
 			if (!thd_strcasecmp_n((const char*) cur_node->name, "Platform")) {
-				info.cooling_devs.clear();
-				info.zones.clear();
-				info.polling_interval = 0;
-				info.ppcc.valid = 0;
-				info.ppcc.limit_1_valid = 0;
+				thermal_info_t info = {};
+
 				parse_new_platform_info(cur_node->children, doc, &info);
 				thermal_info_list.push_back(info);
 			}
