@@ -28,6 +28,7 @@
 #include <sys/reboot.h>
 #include "thd_trip_point.h"
 #include "thd_engine.h"
+#include "thd_util.h"
 
 cthd_trip_point::cthd_trip_point(int _index, trip_point_type_t _type, unsigned
 int _temp, unsigned int _hyst, int _zone_id, int _sensor_id,
@@ -277,9 +278,13 @@ bool cthd_trip_point::thd_trip_point_check(int id, unsigned int read_temp,
 			cthd_cdev *cdev = cdevs[i].cdev;
 
 			if (cdevs[i].sampling_priod) {
-				time_t tm;
-				time(&tm);
-				if ((tm - cdevs[i].last_op_time) < cdevs[i].sampling_priod) {
+				time_t tm = thd_interval_sec();
+
+				if (!tm)
+					break;
+				/* 0: no action yet */
+				if (cdevs[i].last_op_time
+						&& (tm - cdevs[i].last_op_time) < cdevs[i].sampling_priod) {
 					thd_log_debug("Too early to act zone:%d index %d tm %jd\n",
 							zone_id, cdev->thd_cdev_get_index(),
 							(intmax_t)tm - cdevs[i].last_op_time);

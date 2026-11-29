@@ -304,7 +304,7 @@ zone_temperature_notification()
    cdev that accepted the call — so cooling devices are exhausted **in order**,
    and only when the first has nothing left to give does the second get used.
    `PARALLEL` acts on all of them. A per-cdev `sampling_period` rate-limits
-   activation.
+   activation, in seconds of the boot time clock.
 
 There is one deliberate exception to "skip if already in max_state": a
 PID-controlled cdev with an inverted range keeps getting called at `max_state`,
