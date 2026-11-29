@@ -233,7 +233,8 @@ EXAMPLES = {
         "OEM thermal modes through Oem0 (ACPI ODVP0, set by the firmware "
         "or OEM software): 0 'optimized', 3 'performance', each an ITMT "
         "table on the skin sensor. IDSP lists the ITMT UUID, which "
-        "thermald requires for ITMT tables.",
+        "thermald requires for ITMT tables. Try it with "
+        "thermald_vault.py set-oem 0 3.",
         [ppcc(), idle_psvt(), idsp(ADAPTIVE_UUID, ITMT_UUID),
          itmt("optimized", [("SEN1", 44, 12000, "MAX"),
                             ("SEN2", 85, 10000, "MAX")]),
@@ -270,6 +271,31 @@ EXAMPLES = {
         [ppcc(), vsct("VS1", [("SEN1", 600), ("SEN2", 400)]),
          vspt("VS1", [(0, 2)]),
          psvt(None, [psv(IETM + ".VS1", 44, "MAX"), psv(TCPU, 100, "MIN")])]),
+    "11_oem_variable_modes": (
+        "Modes selected by an OEM variable from the OEM condition range: "
+        "condition 0x1004 is odvp10 (0x1000 is odvp6). odvp10 1 'quiet', "
+        "2 'balanced', 3-4 'performance', which on battery is "
+        "'performance_battery'; otherwise 'default'. Try it with "
+        "thermald_vault.py set-oem 10 <value>.",
+        [ppcc(), idle_psvt(),
+         psvt("quiet", [psv(sensor("SEN1"), 40, "MAX")]),
+         psvt("balanced", [psv(sensor("SEN1"), 44, "MAX")]),
+         psvt("performance", [psv(sensor("SEN1"), 47, "MAX")]),
+         apct((1, [cond(0x1004, 1)]),
+              (2, [cond(0x1004, 2)]),
+              (4, [cond(0x1004, 3, "GREATER_OR_EQUAL"),
+                   cond(0x1004, 4, "LESSER_OR_EQUAL"),
+                   cond("Power_source", 1)]),
+              (3, [cond(0x1004, 3, "GREATER_OR_EQUAL"),
+                   cond(0x1004, 4, "LESSER_OR_EQUAL")]),
+              (5, [default()])),
+         apat(target(1, "quiet", "quiet", pl1max=12000, pl1min=10000),
+              target(2, "balanced", "balanced", pl1max=20000, pl1min=12000),
+              target(3, "performance", "performance", pl1max=28000,
+                     pl1min=15000),
+              target(4, "performance_battery", "performance", pl1max=20000,
+                     pl1min=12000),
+              target(5, "default", "IETM.D0", pl1max=20000))]),
     "10_notify_platform": (
         "A target that tells the firmware about the selected mode "
         "(NotifyPlatform: IETM.IMOK(argument)); thermald also answers "

@@ -105,19 +105,32 @@ Examples
 examples/*.json are synthetic: they use the structure and conventions of
 real vaults but no OEM's tables. examples/make_examples.py writes them;
 change an example there and run it. The regression scenario
-vault_file_examples installs each one in a VM and checks that thermald
-selects the target it describes.
+vault_file_examples installs each one in a VM, checks that thermald
+selects the target it describes, and switches the OEM mode examples with
+set-oem and clear-oem.
 
+  example                 what it shows / try it (after install --restart)
   01_default_psvt         only the default PSVT and the PPCC
   02_psvt_interpolation   several entries on one sensor, interpolated
-  03_lid_targets          targets by lid state
-  04_power_source_targets targets on AC and on battery
-  05_power_slider_targets targets by power-profiles-daemon profile
-  06_oem_mode_itmt        OEM modes through Oem0 (ODVP0), ITMT tables
+  03_lid_targets          targets by lid state: close the lid
+  04_power_source_targets targets on AC and on battery: unplug
+  05_power_slider_targets targets by power-profiles-daemon profile:
+                          powerprofilesctl set power-saver
+  06_oem_mode_itmt        OEM modes through Oem0 (ODVP0), ITMT tables:
+                          sudo ./thermald_vault.py set-oem 0 3, clear-oem
   07_itmt3                an ITMT version 3 table
   08_temperature_timer    a target after a temperature held for 60 s
   09_virtual_sensor       a virtual sensor used by a PSVT entry
-  10_notify_platform      NotifyPlatform targets (IETM.IMOK)
+  10_notify_platform      NotifyPlatform targets (IETM.IMOK): unplug
+  11_oem_variable_modes   modes by an OEM variable from the OEM condition
+                          range (condition 0x1004 = odvp10), also by power
+                          source: sudo ./thermald_vault.py set-oem 10 1
+                          (quiet), 2 (balanced), 3 (performance), clear-oem
+
+The set-oem steps need thermald with --dbus-enable and DbusControl 1
+(see "Simulating OEM conditions"). thermald logs the selected target as
+"Target Name:<name>"; "set_int3400 target <name>" names the PSVT it
+installs.
 
 Firmware vaults are OEM data: keep exported vaults and their JSON out of
 the repository. The unit tests can check real vaults kept elsewhere:

@@ -1,6 +1,6 @@
 {
  "format": "thermald-dtt-vault/1",
- "comment": "OEM thermal modes through Oem0 (ACPI ODVP0, set by the firmware or OEM software): 0 'optimized', 3 'performance', each an ITMT table on the skin sensor. IDSP lists the ITMT UUID, which thermald requires for ITMT tables.",
+ "comment": "OEM thermal modes through Oem0 (ACPI ODVP0, set by the firmware or OEM software): 0 'optimized', 3 'performance', each an ITMT table on the skin sensor. IDSP lists the ITMT UUID, which thermald requires for ITMT tables. Try it with thermald_vault.py set-oem 0 3.",
  "items": [
   {
    "key": "/participants/TCPU.D0/ppcc",
