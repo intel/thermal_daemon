@@ -243,6 +243,16 @@ int main(int argc, char **argv) {
 		assert(sample(uj += 30000000) == 30000000);
 	}
 
+	// A counter lower without a wrap (reset) restarts the sample: the
+	// last power is kept, and the next sample reads normally.
+	elapsed_ms += 1000;
+	assert(sample(uj += 30000000) == 30000000);
+	elapsed_ms += 1000;
+	assert(sample(5000000) == 30000000);
+	elapsed_ms += 1000;
+	assert(sample(25000000) == 20000000);
+	uj = 25000000;
+
 	// Every suspend gap of samples 1 to 3 and before 4, every delay gap of
 	// samples 0 to 4 or all of them, a counter kept or restarted.
 	suspend_at = delay_at = nowhere;
