@@ -99,8 +99,9 @@ default 0xaa Meteor Lake L) or `cpu` (raw `qemu -cpu`), `idsp`,
 
 - inputs: `set_temp`, `set_demand`, `set_rapl_locked`, `set_lid_closed`,
   `set_tablet_mode`, `add_switch`, `remove_switch`, `set_on_battery`,
-  `set_power_profile`, `reinit`, `unload_module`, `load_module` (the test
-  module's zones, cooling devices and RAPL, e.g. to probe late)
+  `set_power_profile`, `step_wall_clock`, `reinit`, `unload_module`,
+  `load_module` (the test module's zones, cooling devices and RAPL, e.g.
+  to probe late)
 - observations: `pl1`, `pl2`, `rapl_enabled`, `rapl_writes`,
   `cdev_writes`, `cdev_state`, `pstate`, `cpufreq_max_khz`,
   `brightness`, `gen_cdev`, `temp`,
@@ -137,4 +138,5 @@ it passes, so the marker is removed together with the fix.
 | Several zones, one cooling device | `multizone_shared_cdev` |
 | Default engine, no data vault or XML | `default_engine_cpu_zone`, `default_engine_some_cdevs`, `default_engine_cdev_order` |
 | Cooling devices from thermal-conf.xml | `xml_cooling_devices` (intel_pstate, cpufreq, powerclamp, LCD, generic sysfs), `xml_pl1_staircase` (RAPL) |
+| Wall clock steps | `clock_step_cdev_debounce`, `clock_step_sampling_period`, `clock_step_adaptive_conditions`, `clock_step_condition_time` |
 | Fixes | `virtual_sensors_two_participants` (6656673), `input_switch_removed` (PR #611), `notify_platform_imok` (PR #613), `ignore_adaptive_flow`, `late_devices_retry`, `keepalive_imok`, `keepalive_notify_platform` (PR #627) |

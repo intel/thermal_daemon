@@ -320,6 +320,13 @@ and checks the result. Any sanitizer error is a failure.
 | `test_compressed_vault_with_short_header` | a compressed vault whose header is shorter than the v2 header (found by fuzzing) |
 | `test_real_vault` | each private vault parses, and matches the `"parser"` expectations in its `.json` |
 
+### Clock interval tests (`unit/test_clock_intervals.py`)
+
+`build/clock_intervals` runs thermald's trip and condition code on a
+fake monotonic clock: a sampling period that starts in the clock's
+first second, and a failed clock read, which must neither act on a
+cooling device nor match a condition's dwell time.
+
 ### Fuzzing (`fuzz/`)
 
 libFuzzer mutates inputs and runs a parser on each; it stops at the

@@ -107,6 +107,16 @@ $(BUILD)/fuzz_%.o: ../fuzz/fuzz_%.cpp $(BUILD)/.flags
 $(BUILD)/fuzz_%: $(BUILD)/fuzz_%.o $(BUILD)/main_stubs.o $(OBJS)
 	$(CXX) $(SANITIZE) -fsanitize=fuzzer $^ $(LDLIBS) -o $@
 
+# Interval checks on a fake monotonic clock (clock_gettime() wrapped)
+all: $(BUILD)/clock_intervals
+
+$(BUILD)/clock_intervals: $(BUILD)/clock_intervals.o $(BUILD)/main_stubs.o $(OBJS)
+	$(CXX) $(SANITIZE) $^ $(LDLIBS) -Wl,--wrap=clock_gettime -o $@
+
+$(BUILD)/clock_intervals.o: clock_intervals.cpp $(BUILD)/.flags
+	@mkdir -p $(dir $@)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SANITIZE) -c $< -o $@
+
 -include $(shell find $(BUILD) -name '*.d' 2>/dev/null)
 
 clean:

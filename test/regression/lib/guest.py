@@ -242,6 +242,10 @@ class Guest:
                                 "net.hadess.PowerProfiles",
                                 {"ActiveProfile": profile})
 
+    def step_wall_clock(self, seconds):
+        """Set the wall clock (CLOCK_REALTIME) forward, or back if < 0."""
+        time.clock_settime(time.CLOCK_REALTIME, time.time() + seconds)
+
     # Observations
 
     def temp(self, zone):
