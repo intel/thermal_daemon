@@ -20,3 +20,7 @@ def test_large_pid_delta():
 
 def test_pid_product_file_name():
     subprocess.run([Path(__file__).parent / "build" / "pid_product"], check=True)
+
+
+def test_pid_cut_gap():
+    subprocess.run([Path(__file__).parent / "build" / "pid_device", "cut-gap"], check=True)

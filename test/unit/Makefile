@@ -39,7 +39,9 @@ all: $(BUILD)/gddv_dump $(BUILD)/pid_clock $(BUILD)/pid_device $(BUILD)/rapl_met
 
 $(BUILD)/rapl_meter: $(BUILD)/rapl_meter.o $(BUILD)/main_stubs.o $(OBJS)
 	$(CXX) $(SANITIZE) $^ $(LDLIBS) -Wl,--wrap=time,--wrap=clock_gettime \
-		-Wl,--wrap=_ZN7csys_fs6existsEv -o $@
+		-Wl,--wrap=_ZN7csys_fs6existsEv \
+		-Wl,--wrap=_ZN7csys_fs4readERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEPm \
+		-o $@
 
 $(BUILD)/rapl_meter.o: rapl_meter.cpp $(BUILD)/.flags
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SANITIZE) -c $< -o $@

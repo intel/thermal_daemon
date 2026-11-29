@@ -1,9 +1,18 @@
 #include "thd_trip_point.h"
 #include <cassert>
+#include <cstdio>
+#include <cstdlib>
 
 class power_limit : public cthd_cdev {
 public:
+	int read_gap = 0;
+
 	power_limit() : cthd_cdev(0, "") {
+	}
+
+	using cthd_cdev::get_curr_state;
+	int get_curr_state(bool) override {
+		return curr_state - read_gap;
 	}
 
 	void set_curr_state_raw(int state, int) override {
@@ -97,7 +106,80 @@ static void check_large_delta(double kd) {
 	assert(poll(52000, 0) == 41000000);
 }
 
+// A cut with CutFromLastLimit at PL1 limit uW, the package drawing gap uW
+// below PL1
+static void check_cut_gap_at(int limit, int gap, bool from_power,
+		int ppcc_step = 500000) {
+	power_limit pl1;
+	pl1.set_min_state(limit);
+	pl1.set_max_state(limit / 3);
+	pl1.set_curr_state(limit, 0);
+	pl1.set_inc_dec_value(-500000);
+	pl1.set_inc_value(-ppcc_step * 2);
+	pl1.set_debounce_interval(-1);
+	pl1.read_gap = gap;
+	pid_param_t param = {};
+	param.valid = param.gradual_release = param.time_scaled = 1;
+	param.mode = PID_INCREMENTAL;
+	param.kp = 25;
+	param.backstop_offset = 0;
+	param.cut_from_last_limit = true;
+	cthd_trip_point trip(0, PASSIVE, 52000, 2000, 0, 0);
+	trip.thd_trip_point_add_cdev(pl1, 0, 0, 0, 0, &param, 1, limit, limit / 3);
+	bool reset;
+	trip.thd_trip_point_check(0, 52050, PREF_ENERGY_CONSERVE, &reset);
+	if (pl1.get_curr_state() != limit - (from_power ? gap : 0) - 25 * 50) {
+		fprintf(stderr, "cut at %d, gap %d: PL1 %d\n", limit, gap,
+				pl1.get_curr_state());
+		exit(1);
+	}
+}
+
+// A cut with CutFromLastLimit, the package drawing gap uW below PL1
+static void check_cut_gap(int ppcc_step, int gap, bool from_power) {
+	power_limit pl1;
+	pl1.set_min_state(41000000);
+	pl1.set_max_state(15000000);
+	pl1.set_curr_state(41000000, 0);
+	pl1.set_inc_dec_value(-500000);
+	pl1.set_inc_value(-ppcc_step * 2);
+	pl1.set_debounce_interval(-1);
+	pl1.read_gap = gap;
+	pid_param_t param = {};
+	param.valid = param.gradual_release = param.time_scaled = 1;
+	param.mode = PID_INCREMENTAL;
+	param.kp = 25;
+	param.backstop_offset = 0;
+	param.cut_from_last_limit = true;
+	cthd_trip_point trip(0, PASSIVE, 52000, 2000, 0, 0);
+	trip.thd_trip_point_add_cdev(pl1, 0, 0, 0, 0, &param, 1, 41000000, 15000000);
+	bool reset;
+	trip.thd_trip_point_check(0, 52050, PREF_ENERGY_CONSERVE, &reset);
+	if (pl1.get_curr_state() != 41000000 - (from_power ? gap : 0) - 25 * 50) {
+		fprintf(stderr, "cut, step %d gap %d: PL1 %d\n", ppcc_step, gap,
+				pl1.get_curr_state());
+		exit(1);
+	}
+}
+
 int main(int argc, char **argv) {
+	if (argc > 1 && std::string(argv[1]) == "cut-gap") {
+		// PPCC steps from 0.1 to 1 W, and none. At 41 W the margin is
+		// 5 % of it, 2.05 W.
+		for (int step : {100000, 150000, 500000, 1000000, 0}) {
+			check_cut_gap(step, 300000, false);
+			check_cut_gap(step, 900000, false);
+			check_cut_gap(step, 2000000, false);
+			check_cut_gap(step, 2100000, true);
+			check_cut_gap(step, 7000000, true);
+			// A power that can't be read (0): from the limit
+			check_cut_gap(step, 41000000, false);
+		}
+		// At 8 W the margin is the 0.5 W minimum
+		check_cut_gap_at(8000000, 400000, false);
+		check_cut_gap_at(8000000, 600000, true);
+		return 0;
+	}
 	if (argc > 1 && std::string(argv[1]) == "large-delta") {
 		check_large_delta(2097152);
 		check_large_delta(3000000);
