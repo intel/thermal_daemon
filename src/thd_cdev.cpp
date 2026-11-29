@@ -38,6 +38,7 @@
 
 #include "thd_cdev.h"
 #include "thd_engine.h"
+#include "thd_util.h"
 
 // Clamp to cdev min state or trip specific min if valid
 int cthd_cdev::thd_clamp_state_min(int _state, int temp_min_state, int temp_max_state)
@@ -276,7 +277,7 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 		return THD_SUCCESS;
 	}
 
-	time(&tm);
+	tm = thd_interval_sec();
 
 	thd_log_debug(
 			">>thd_cdev_set_state temperature %d:%d index:%d state:%d :zone:%d trip_id:%d target_state_valid:%d target_value :%d force:%d min_state:%d max_state:%d\n",
@@ -412,7 +413,7 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 		}
 
 		if (!force && !cut_only && last_state == state && state
-			&& (tm - last_action_time) <= debounce_interval) {
+			&& (!tm || (tm - last_action_time) <= debounce_interval)) {
 			thd_log_debug(
 				"Ignore: delay < debounce interval : %d, %d, %d, %d, %d\n",
 				set_point, temperature, index, get_curr_state(), max_state);
@@ -500,7 +501,8 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 	time_t prev_action_time = last_action_time;
 	int prev_state = last_state;
 
-	last_action_time = tm;
+	if (tm)
+		last_action_time = tm;
 	last_state = state;
 
 	curr_state = get_curr_state();
