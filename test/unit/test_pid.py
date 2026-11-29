@@ -16,3 +16,7 @@ def test_pid_band_release():
 
 def test_large_pid_delta():
     subprocess.run([Path(__file__).parent / "build" / "pid_device", "large-delta"], check=True)
+
+
+def test_pid_cut_gap():
+    subprocess.run([Path(__file__).parent / "build" / "pid_device", "cut-gap"], check=True)

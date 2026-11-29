@@ -72,9 +72,9 @@
 	<!--
 	  CutFromLastLimit: 0 to start each cut from the state the cooling
 	  device reports, which for RAPL can be the measured package power.
-	  1 to start each cut from the PL1 thermald requested last. A load far
-	  below PL1 is then not limited until PL1 has come down to it, which is
-	  slow with BackstopOffset 0.
+	  1 to start each cut from the PL1 thermald requested last, unless the
+	  package draws more than 1 W less; the cut then starts from the drawn
+	  power, as with 0.
 	-->
 	<CutFromLastLimit>0</CutFromLastLimit>
 

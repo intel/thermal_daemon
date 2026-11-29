@@ -565,17 +565,25 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 				 * With gradual release, release from the current limit:
 				 * stepping from the measured power (e.g. near idle)
 				 * would limit further while asked to release. With
-				 * cut_from_last_limit, cut from the current limit too.
+				 * cut_from_last_limit, cut from the current limit too,
+				 * unless the power read is over 1 W below it: a load held
+				 * at PL1 reads a few hundred mW below it.
 				 */
 				if (pid_param->gradual_release)
 					ret = pid_gradual_bound(ret, inverted, set_point,
 							target_temp - pid_param->set_point_offset,
 							temperature, pid, *pid_param);
 				if (pid_param->gradual_release
-						&& (pid_param->cut_from_last_limit
-						    || (inverted ? ret >= 0 : ret <= 0)))
+						&& (inverted ? ret >= 0 : ret <= 0))
 					ret += get_curr_state();
-				else
+				else if (pid_param->gradual_release
+						&& pid_param->cut_from_last_limit) {
+					long long last = get_curr_state();
+					long long now = get_curr_state(true);
+
+					ret += (inverted ? last - now : now - last) > 1000000
+							? now : last;
+				} else
 					ret += get_curr_state(true);
 			}
 		} else {

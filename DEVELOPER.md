@@ -357,11 +357,13 @@ the last limit that another sensor above its set point asked for.
 
 `CutFromLastLimit` (0 or 1, default 0) selects the base for a cut.
 Zero uses the state the cooling device reports, which for RAPL can be
-the measured package power. One uses the last requested limit. It is
-not read back, so a limit changed by firmware or
-another program is not seen. A load that draws much less than the limit
-is not limited until the limit has come down to it; with the backstop
-off that can take minutes.
+the measured package power. One uses the last requested limit, so a
+load held at PL1, which reads a few hundred mW below it, does not lose
+that gap with every cut. When the device reports more than 1 W below
+the limit, the cut starts from the reported state as with zero, so a
+light load is limited by the first cut. A load less than 1 W below is
+limited once the cuts have taken up that gap, and a limit lowered by
+firmware or another program is seen only when it is that far below.
 
 ---
 
