@@ -445,7 +445,9 @@ containing nested repositories. Tables that matter:
 condition in it matches (logical AND), and the first matching set wins
 (`evaluate_conditions()`). Each condition names a quantity, a comparison
 (`==`, `<=`, `>=`, `!=`), an argument, and optionally a dwell time — the
-condition must hold continuously for that long before it counts.
+condition must hold continuously for that long, in seconds of the boot
+time clock,
+before it counts.
 
 thermald can evaluate only a subset of the ~80 DPTF condition types:
 
