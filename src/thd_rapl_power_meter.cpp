@@ -42,8 +42,8 @@ static void *rapl_periodic_callback(void *data) {
 
 cthd_rapl_power_meter::cthd_rapl_power_meter(unsigned int mask) :
 		rapl_present(true), rapl_sysfs("/sys/class/powercap/intel-rapl/"), domain_list(
-				0), last_sample_ms(0), poll_thread(0), measure_mask(mask), enable_measurement(
-				false) {
+				0), last_sample_ms(0), last_suspend_ms(INT64_MAX), poll_thread(0),
+				measure_mask(mask), enable_measurement(false) {
 	thd_attr = pthread_attr_t();
 
 	if (rapl_sysfs.exists()) {
@@ -136,7 +136,7 @@ bool cthd_rapl_power_meter::rapl_energy_loop() {
 	int status;
 	unsigned long long counter;
 	unsigned long long diff;
-	struct timespec now;
+	struct timespec now, mono;
 
 	if (!enable_measurement)
 		return false;
@@ -144,8 +144,15 @@ bool cthd_rapl_power_meter::rapl_energy_loop() {
 	// Include suspend time when averaging the energy between reads.
 	if (clock_gettime(CLOCK_BOOTTIME, &now))
 		return true;
+	bool have_mono = !clock_gettime(CLOCK_MONOTONIC, &mono);
 	int64_t sample_ms = now.tv_sec * 1000LL + now.tv_nsec / 1000000;
+	int64_t mono_ms = have_mono
+			? mono.tv_sec * 1000LL + mono.tv_nsec / 1000000 : 0;
 	int64_t elapsed_ms = sample_ms - last_sample_ms;
+	// Boot less monotonic time, the time suspended, is a lower bound here
+	// and an upper bound after the energy reads: a higher lower bound means
+	// a suspend between this and the last energy reads. 2 ms: rounding.
+	bool resumed = have_mono && last_suspend_ms < sample_ms - mono_ms - 2;
 	// Nearby reads can see the same rounded energy counter.
 	if (elapsed_ms < 500)
 		return true;
@@ -169,6 +176,12 @@ bool cthd_rapl_power_meter::rapl_energy_loop() {
 		if (status >= 0) {
 			counter = domain_list[i].energy_counter;
 			domain_list[i].energy_counter = energy_uj / 1000; // To milli Js
+			// Restart: the average would include the suspend, and a lower
+			// counter after it is not a wrap.
+			if (resumed) {
+				counter = 0;
+				domain_list[i].half_way = 0;
+			}
 
 			diff = 0;
 			if (domain_list[i].half_way
@@ -205,6 +218,10 @@ bool cthd_rapl_power_meter::rapl_energy_loop() {
 
 		}
 	}
+	if (!have_mono || clock_gettime(CLOCK_BOOTTIME, &now))
+		last_suspend_ms = INT64_MAX;
+	else
+		last_suspend_ms = now.tv_sec * 1000LL + now.tv_nsec / 1000000 - mono_ms;
 	last_sample_ms = sample_ms;
 
 	return true;

@@ -119,6 +119,8 @@ Unreleased
 - With CutFromLastLimit 1, a cut starts from the drawn package power
   when it is more than 1 W below PL1, so a light load is limited by the
   first cut.
+- Package power samples that are detected to span a suspend restart;
+  the last power is kept until the next sample.
 
 Release 2.5.14-rc1
 This is a test release, for testing across a wide variety of platforms.
