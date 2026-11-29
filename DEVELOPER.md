@@ -223,6 +223,23 @@ for (;;) {
 }
 ```
 
+`rapl_measure_power()` averages the change of each RAPL energy counter
+over boot time since the last sample, at least 500 ms before. Boot time
+less monotonic time is the time suspended: read before the energy
+counters it bounds that time from below, and read after them from above.
+A sample restarts, keeping the last power, only when its lower bound
+passes the upper bound of the last sample by more than 2 ms, so a sample
+with no suspend between its energy reads and the last ones never
+restarts. A suspend between the clock reads around the energy reads
+cannot be placed before or after a counter read; it is not detected, and
+the next sample averages over it as before. So is a suspend no longer
+than the delays between those clock reads plus 2 ms. A sample whose
+monotonic read fails is not checked and averages as before. If that read
+or the boot time read after the energy counters fails, the next sample
+is not checked either.
+`test/unit/rapl_meter.cpp` puts a suspend and a delay in every gap
+between the reads of three samples, and fails each clock read.
+
 Timing, and why it confuses people:
 
 * `--poll-interval` (default **4 s**) sets both the poll timeout *and* the
