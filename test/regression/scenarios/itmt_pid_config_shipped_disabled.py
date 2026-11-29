@@ -36,6 +36,10 @@ PLATFORM = {
 def run(g):
     g.wait_ready()
     g.wait_log("set_int3400 ITMT target IETM.D0")
+    # The trips are set up, and dumped, after the target line
+    g.wait_until(lambda: "ZONE DUMP END" in
+                 g.log().split("set_int3400 ITMT target IETM.D0", 1)[-1], 30,
+                 "zone dump after the ITMT target")
     log = g.log()
     g.check("itmt-pid.xml: ITMT PID disabled, Kp 30 Kd 1000 set point offset 500 "
             "scale with range (reference 17000 mW, 0.5-1.5)" in log,

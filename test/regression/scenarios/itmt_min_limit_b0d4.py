@@ -28,6 +28,10 @@ PLATFORM = {
 def run(g):
     g.wait_ready()
     g.wait_log("set_int3400 ITMT target IETM.D0")
+    # The trips are set up, and dumped, after the target line
+    g.wait_until(lambda: "ZONE DUMP END" in
+                 g.log().split("set_int3400 ITMT target IETM.D0", 1)[-1], 30,
+                 "zone dump after the ITMT target")
     g.check("Unable to find a zone for" not in g.log(),
             "the B0D4 entry found no zone")
     g.wait_until(lambda: g.pl1("mmio") == 35, 30,

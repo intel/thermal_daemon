@@ -34,6 +34,7 @@ PLATFORM = {
 def run(g):
     g.wait_ready()
     g.wait_log("set_int3400 ITMT target IETM.D0")
+    g.wait_log("pid valid")
     log = g.log()
     g.check("itmt-pid.xml: ITMT PID enabled, Kp 30 Kd 1000 set point offset 500 scale with "
             "range (reference 17000 mW, 0.5-1.5)" in log,

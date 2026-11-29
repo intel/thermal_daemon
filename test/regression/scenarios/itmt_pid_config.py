@@ -43,6 +43,7 @@ PLATFORM = {
 def run(g):
     g.wait_ready()
     g.wait_log("set_int3400 ITMT target IETM.D0")
+    g.wait_log("pid valid")
     log = g.log()
     g.check("invalid Kd \"fast\"" in log, "invalid Kd not reported")
     g.check("unknown element Gain" in log, "unknown element not reported")
