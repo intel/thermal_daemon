@@ -237,6 +237,8 @@ Timing, and why it confuses people:
   "interval elapsed" check keeps using the original interval. Worth knowing
   before you conclude a timing bug.
 * A `thermal-conf.xml` `<PollingInterval>` overrides the command line.
+* The loop measures these intervals in monotonic seconds, so setting the
+  wall clock neither stops nor hurries them.
 
 The path from a wakeup to a hardware write:
 
