@@ -126,10 +126,11 @@ BackstopOffset (0 to 5000 millicelsius, default 1000) sets how far above
 the trip the doubling cuts start. Zero disables them. AllowRaiseAboveSetPoint
 (0 or 1, default 0) lets a falling temperature raise PL1 while the trip is
 active and the temperature is above the set point. CutFromLastLimit (0 or 1,
-default 0) starts cuts from the last requested limit when enabled; a load far
-below the limit is then not limited until the limit has come down to it. The
-default starts from the state the cooling device reports, which for RAPL can
-be the measured package power.
+default 0) starts cuts from the last requested limit when enabled, unless the
+package draws clearly less (5 % of the limit, at least 0.5 W); the cut then
+starts from the drawn power.
+The default starts from the state the cooling device reports, which for RAPL
+can be the measured package power.
 /etc/thermald/itmt-pid-<product name>.xml, when present, is used instead
 for the system whose DMI product name it carries, with spaces replaced by
 "-": for example itmt-pid-Dell-Pro-5-14-P514260.xml for the product name

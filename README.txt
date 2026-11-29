@@ -116,6 +116,9 @@ Releases
 Unreleased
 - The ITMT PID supports BackstopOffset, AllowRaiseAboveSetPoint and
   CutFromLastLimit in itmt-pid.xml.
+- With CutFromLastLimit 1, a cut starts from the drawn package power
+  when it is clearly below PL1 (5 % of PL1, at least 0.5 W), so a light
+  load is limited by the first cut.
 
 Release 2.5.14-rc1
 This is a test release, for testing across a wide variety of platforms.
