@@ -198,3 +198,13 @@ int open_validated_xml_file(const std::string &filename, bool require_root_owner
 
 	return fd;
 }
+
+time_t thd_monotonic_sec() {
+	struct timespec ts;
+
+	if (clock_gettime(CLOCK_MONOTONIC, &ts))
+		return 0;
+
+	/* The clock is 0 in the first second after boot */
+	return ts.tv_sec + 1;
+}

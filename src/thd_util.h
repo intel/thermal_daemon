@@ -28,6 +28,7 @@
 #include <string>
 #include <cstring>
 #include <strings.h>
+#include <ctime>
 
 // Replacement for C++20 std::string::starts_with
 bool starts_with(const std::string& s, const char *prefix)__attribute__((unused));
@@ -48,5 +49,9 @@ bool is_valid_thermal_object_name(const std::string &name);
 bool is_valid_finite_value(double value, double min_val, double max_val);
 
 int open_validated_xml_file(const std::string &filename, bool require_root_owner = true);
+
+// Seconds for intervals: a wall clock step can't stretch or cut them.
+// Never 0 after a good read, so 0 can mean "not yet"; 0 if it fails.
+time_t thd_monotonic_sec();
 
 #endif /* THD_UTIL_H_ */

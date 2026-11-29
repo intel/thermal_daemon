@@ -309,7 +309,7 @@ changing anything. The essentials:
   descending depending on range direction) so the last element is the most
   restrictive, and that is the one applied.
 * **Debounce.** Repeated activations within `debounce_interval` (default 2 s)
-  are ignored.
+  are ignored. The interval is in monotonic seconds.
 * Then one of four control strategies, in priority order:
   1. **explicit target state** — write exactly what was asked for (this is what
      DPTF PSVT/ITMT tables use);
