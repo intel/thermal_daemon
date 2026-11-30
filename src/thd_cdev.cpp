@@ -267,6 +267,7 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 
 	time_t tm;
 	int ret;
+	bool cut_only = false;
 
 	if (!state && in_min_state() && zone_trip_limits.size() == 0) {
 		// This means that the there is no device in activated state
@@ -379,15 +380,27 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 		_max_state = limit._max_state;
 		_min_state = limit._min_state;
 
+		zone_trip_limits_t *self = find_zone_trip_limit(zone_id, trip_id);
+
+		if (self && self->pid && pid_param)
+			self->hot = temperature
+					> target_temp - pid_param->set_point_offset;
+
 		/*
 		 * A gradual release PID limit owned by another trip: that trip's
-		 * PID drives the state. Otherwise this trip would run its own
-		 * control towards its own set point on the same device.
+		 * PID drives the state, and releases it. This trip only cuts,
+		 * while above its set point, within its own range. The owner
+		 * doesn't release past the state it asked for (pid_arbitrate()).
 		 */
 		if (limit.pid && (limit.zone != zone_id || limit.trip != trip_id)) {
-			thd_log_debug("PID limit owned by [%d: %d]: ignore\n",
-					limit.zone, limit.trip);
-			return THD_SUCCESS;
+			if (!self || !self->pid || !self->hot) {
+				thd_log_debug("PID limit owned by [%d: %d]: ignore\n",
+						limit.zone, limit.trip);
+				return THD_SUCCESS;
+			}
+			cut_only = true;
+			_max_state = self->_max_state;
+			_min_state = self->_min_state;
 		}
 
 		if (!first_entry && target_state_valid
@@ -398,7 +411,7 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 			return THD_SUCCESS;
 		}
 
-		if (!force && last_state == state && state
+		if (!force && !cut_only && last_state == state && state
 			&& (tm - last_action_time) <= debounce_interval) {
 			thd_log_debug(
 				"Ignore: delay < debounce interval : %d, %d, %d, %d, %d\n",
@@ -414,18 +427,34 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 			int erased = 0;
 			zone_trip_limits_t limit;
 
-			if (length) {
-				limit = zone_trip_limits[zone_trip_limits.size() - 1];
+			/*
+			 * Erase this trip's entry wherever it is. Only the last one
+			 * is the active limit; an entry left behind before it would
+			 * become the active limit later, of a trip no longer active.
+			 */
+			for (i = length - 1; i >= 0; --i) {
+				limit = zone_trip_limits[i];
 
 				if (limit.zone == zone_id && limit.trip == trip_id) {
-					i = zone_trip_limits.size() - 1;
 					_target_state_valid = limit.target_state_valid;
 					zone_trip_limits.erase(zone_trip_limits.begin() + i);
 					thd_log_info("Erased  [%d: %d %d\n", zone_id, trip_id,
 							target_value);
-					erased = 1;
-
+					erased = (i == length - 1);
+					break;
 				}
+			}
+
+			/*
+			 * The next limit is a PID one: its trip's PID takes over
+			 * from the current state at its next call.
+			 */
+			if (erased && zone_trip_limits.size()
+					&& zone_trip_limits.back().pid) {
+				thd_log_debug("PID limit [%d: %d] takes over\n",
+						zone_trip_limits.back().zone,
+						zone_trip_limits.back().trip);
+				return THD_SUCCESS;
 			}
 
 			if (zone_trip_limits.size()) {
@@ -467,6 +496,9 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 			}
 		}
 	}
+
+	time_t prev_action_time = last_action_time;
+	int prev_state = last_state;
 
 	last_action_time = tm;
 	last_state = state;
@@ -588,6 +620,15 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 			if (ret > get_min_state())
 				ret = get_min_state();
 		}
+		if (state && pid_param->gradual_release) {
+			if (!pid_arbitrate(&ret, zone_id, trip_id, cut_only)) {
+				/* Not a cut: the owner's PID drives the state */
+				last_action_time = prev_action_time;
+				last_state = prev_state;
+				return THD_SUCCESS;
+			}
+		}
+
 		bool releasing = (state == 0 && pid_param->gradual_release
 				&& ret != get_min_state());
 
@@ -663,6 +704,54 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 	}
 
 	return ret;
+}
+
+zone_trip_limits_t *cthd_cdev::find_zone_trip_limit(int zone_id, int trip_id) {
+	for (zone_trip_limits_t &limit : zone_trip_limits) {
+		if (limit.zone == zone_id && limit.trip == trip_id)
+			return &limit;
+	}
+
+	return nullptr;
+}
+
+/*
+ * Arbitrate a gradual release PID state between the trips limiting this
+ * device: the most limiting request applies.
+ * The trip owning the limit (cut_only false) doesn't release past the
+ * last state another PID trip above its set point asked for.
+ * Another trip (cut_only true) records the state it asks for; it is
+ * applied only if it limits more than the current state.
+ * Return false when the state must not be changed.
+ */
+bool cthd_cdev::pid_arbitrate(int *state, int zone_id, int trip_id,
+		bool cut_only) {
+	zone_trip_limits_t *self = find_zone_trip_limit(zone_id, trip_id);
+
+	if (cut_only) {
+		if (self)
+			self->request = *state;
+
+		return cmp_current_state(*state) > 0;
+	}
+
+	for (const zone_trip_limits_t &limit : zone_trip_limits) {
+		if (&limit == self || !limit.pid || !limit.hot || !limit.request)
+			continue;
+
+		bool more = (min_state > max_state) ? limit.request < *state
+				: limit.request > *state;
+
+		if (more) {
+			thd_log_debug("PID limit [%d: %d] holds %d\n", limit.zone,
+					limit.trip, limit.request);
+			*state = limit.request;
+		}
+	}
+	if (self)
+		self->request = *state;
+
+	return true;
 }
 
 /*
