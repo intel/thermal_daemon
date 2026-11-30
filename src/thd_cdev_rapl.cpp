@@ -249,6 +249,7 @@ int cthd_sysfs_cdev_rapl::rapl_update_pl2(int pl2)
 		return ret;
 	}
 
+	mark_pl2_modified(true, false);
 	return THD_SUCCESS;
 }
 
@@ -295,6 +296,7 @@ int cthd_sysfs_cdev_rapl::rapl_update_pl2_time_window(int time_window)
 		return THD_ERROR;
 	}
 
+	mark_pl2_modified(false, true);
 	return THD_SUCCESS;
 }
 
