@@ -552,6 +552,19 @@ void cthd_trip_point::step_control(trip_pt_cdev_t &c, unsigned int read_temp) {
 			band = i;
 	}
 
+	/*
+	 * A limit carried over a target change is held for a bounded time:
+	 * the sensor can stay at the old trip under the old limit, while the
+	 * new target allows more. Then it is released; the new target's trips
+	 * limit again if they are exceeded.
+	 */
+	if (temporary && band >= 0 && monotonic_ms() >= carry_hold_end_ms) {
+		if (c.step_band >= 0)
+			thd_log_info("zone %d: limit carried over the target change held "
+					"%d s, releasing\n", zone_id, carry_hold_ms / 1000);
+		band = -1;
+	}
+
 	const step_point_t &p = points[band < 0 ? 0 : band];
 	long long limit = no_limit;
 
@@ -658,6 +671,7 @@ void cthd_trip_point::carry_init(cthd_cdev &cdev, int hold_temp, int request,
 	thd_trip_point_add_step_point(cdev, point, sampling_period);
 
 	temporary = true;
+	carry_hold_end_ms = monotonic_ms() + carry_hold_ms;
 	cdevs[0].step_request = request;
 	cdevs[0].step_active = true;
 	cdevs[0].step_band = 0;
