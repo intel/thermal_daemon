@@ -16,3 +16,7 @@ def test_pid_band_release():
 
 def test_large_pid_delta():
     subprocess.run([Path(__file__).parent / "build" / "pid_device", "large-delta"], check=True)
+
+
+def test_pid_product_file_name():
+    subprocess.run([Path(__file__).parent / "build" / "pid_product"], check=True)

@@ -66,7 +66,7 @@ checks and [Manual tests](#manual-tests) for the older hand-run tests.
       README.md        this guide
       run_all.sh       runs unit, fuzz and VM layers
       unit/            parser unit tests (gddv_dump, test_gddv_parser.py)
-                       PID unit tests (pid_clock, test_pid.py)
+                       PID unit tests (pid_clock, pid_product, test_pid.py)
       fuzz/            libFuzzer targets (gddv, xml, util), seeds, run.sh
       regression/      VM suite: run.sh, scenarios/, configs/, lib/, real/
       hw/              hw_smoke.py, for real machines
