@@ -14,6 +14,15 @@
   system. Without this file, or if it can't be parsed, the PID is not used.
   thermald reads this file at start. Restart thermald after a change.
 
+  For one system, a copy named itmt-pid-<product name>.xml in the same
+  directory is used instead of this file: the DMI product name
+  (/sys/class/dmi/id/product_name) with spaces replaced by "-", e.g.
+  itmt-pid-Dell-Pro-5-14-P514260.xml. A copy named
+  itmt-pid-<product name>-<product SKU>.xml, the SKU written the same
+  way (/sys/class/dmi/id/product_sku), is used before that one, for one
+  SKU of a product. If the copy found can't be parsed, the PID is not
+  used.
+
   How the PID acts, every 5 s while the trip is active (e: sensor
   temperature minus the set point, in millicelsius):
 

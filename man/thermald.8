@@ -130,6 +130,14 @@ default 0) starts cuts from the last requested limit when enabled; a load far
 below the limit is then not limited until the limit has come down to it. The
 default starts from the state the cooling device reports, which for RAPL can
 be the measured package power.
+/etc/thermald/itmt-pid-<product name>.xml, when present, is used instead
+for the system whose DMI product name it carries, with spaces replaced by
+"-": for example itmt-pid-Dell-Pro-5-14-P514260.xml for the product name
+"Dell Pro 5 14 P514260". Before that,
+/etc/thermald/itmt-pid-<product name>-<product SKU>.xml is looked for, the
+SKU (/sys/class/dmi/id/product_sku) written the same way, e.g.
+itmt-pid-Dell-Pro-5-14-P514260-0E1C.xml. If the file found can't be used,
+the PID is off.
 .TP
 .B \-\-test-mode
 Force use adaptive mode and exit if not supported, instead of restarting in
