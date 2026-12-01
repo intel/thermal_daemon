@@ -617,7 +617,13 @@ void cthd_trip_point::step_control(trip_pt_cdev_t &c, unsigned int read_temp) {
 			thd_log_debug("step zone:%d trip:%d reached %d, power:%lld\n",
 					zone_id, index, p.temp, power);
 			if (power > point_limit) {
-				limit = request = point_limit;
+				/*
+				 * Step down to the point's limit from the power drawn,
+				 * not to it at once: a sensor reading whole degrees at
+				 * a point would make each visit a full cut.
+				 */
+				if (power < request)
+					request = power;
 			} else if (power > 0 && power < request) {
 				/* Not below the device's lowest power limit */
 				request = power;
