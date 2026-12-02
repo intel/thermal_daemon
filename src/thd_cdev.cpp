@@ -593,6 +593,14 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 				} else
 					ret += get_curr_state(true);
 			}
+		} else if (state == 0) {
+			/*
+			 * Absolute PID, trip cleared: restore min_state, as the
+			 * incremental PID does. Its integral restarts with the
+			 * current state each time, so running it here held the
+			 * limit until the zone was reset.
+			 */
+			ret = get_min_state();
 		} else {
 			/* Absolute PID: output is the desired offset from min_state */
 			int initial_val = get_curr_state(true) - get_min_state();
@@ -605,13 +613,14 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 		}
 
 		/*
-		 * Clamp to the trip's own range (ITMT PL1 min/max): never less
-		 * limited than _min_state, never more limited than _max_state.
-		 * The latter is applied last, as the default controller does, so
-		 * an entry whose PL1 minimum is above the device range (e.g. 28 W
-		 * with PL1 at most 20 W) doesn't limit at all.
+		 * Clamp to the trip's own range (ITMT PL1 min/max, XML
+		 * TargetMinState/TargetMaxState): never less limited than
+		 * _min_state, never more limited than _max_state. The latter is
+		 * applied last, as the default controller does, so an entry whose
+		 * PL1 minimum is above the device range (e.g. 28 W with PL1 at
+		 * most 20 W) doesn't limit at all.
 		 */
-		if (state && pid_param->gradual_release && _min_state && _max_state) {
+		if (state && _min_state && _max_state) {
 			if (inverted) {
 				if (ret > _min_state)
 					ret = _min_state;
@@ -680,6 +689,9 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 					ret = -ret;
 				ret += get_curr_state(true);
 			}
+		} else if (state == 0) {
+			/* As for a trip PID: restore min_state when cleared */
+			ret = get_min_state();
 		} else {
 			int initial_val = get_curr_state(true) - get_min_state();
 			if (inverted)
@@ -710,6 +722,10 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 				set_point, temperature, index, type_str.c_str(),
 				get_curr_state(), max_state);
 		ret = THD_SUCCESS;
+
+		/* Cleared: the next activation starts from new samples */
+		if (state == 0)
+			pid_ctrl.reset();
 	} else {
 		if (state)
 			ret = thd_cdev_exponential_controller(set_point, target_temp,
