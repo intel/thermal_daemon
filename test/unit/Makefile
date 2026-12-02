@@ -1,7 +1,10 @@
 # Unit test and fuzzing helpers built from thermald's own sources.
 #
-#   make -C test/unit          build/gddv_dump (ASan + UBSan)
+#   make -C test/unit          gddv_dump, pid_clock, pid_device and pid_product
+#                              (ASan + UBSan)
 #   test/fuzz/run.sh           libFuzzer targets, built with clang
+#
+# The default target also builds rapl_meter.
 #
 # The source list is read from the top-level Makefile.am, so it follows
 # the real build. The tree must be configured (config.h and the
@@ -32,7 +35,31 @@ LDLIBS := $(shell pkg-config --libs $(PKGS)) -lm -ldl
 
 OBJS := $(patsubst %,$(BUILD)/%.o,$(SRCS))
 
-all: $(BUILD)/gddv_dump
+all: $(BUILD)/gddv_dump $(BUILD)/pid_clock $(BUILD)/pid_device $(BUILD)/rapl_meter $(BUILD)/pid_product
+
+$(BUILD)/rapl_meter: $(BUILD)/rapl_meter.o $(BUILD)/main_stubs.o $(OBJS)
+	$(CXX) $(SANITIZE) $^ $(LDLIBS) -Wl,--wrap=time,--wrap=clock_gettime \
+		-Wl,--wrap=_ZN7csys_fs6existsEv \
+		-Wl,--wrap=_ZN7csys_fs4readERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEPm \
+		-o $@
+
+$(BUILD)/rapl_meter.o: rapl_meter.cpp $(BUILD)/.flags
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SANITIZE) -c $< -o $@
+
+$(BUILD)/pid_device: $(BUILD)/pid_device.cpp.o $(BUILD)/main_stubs.o $(OBJS)
+	$(CXX) $(SANITIZE) $^ $(LDLIBS) -Wl,--wrap=clock_gettime -o $@
+
+$(BUILD)/pid_product: $(BUILD)/pid_product.cpp.o $(BUILD)/main_stubs.o $(OBJS)
+	$(CXX) $(SANITIZE) $^ $(LDLIBS) -o $@
+
+$(BUILD)/pid_product.cpp.o: pid_product.cpp $(BUILD)/.flags
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SANITIZE) -c $< -o $@
+
+$(BUILD)/pid_clock: $(BUILD)/pid_clock.cpp.o $(BUILD)/src/thd_pid.cpp.o $(BUILD)/main_stubs.o
+	$(CXX) $(SANITIZE) $^ $(LDLIBS) -Wl,--wrap=time,--wrap=clock_gettime -o $@
+
+$(BUILD)/pid_%.cpp.o: pid_%.cpp $(BUILD)/.flags
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SANITIZE) -c $< -o $@
 
 # Rebuild everything when the flags change (CONFDIR, SANITIZE, ...)
 FLAGS := $(CPPFLAGS) $(CXXFLAGS) $(CFLAGS) $(SANITIZE) $(CC) $(CXX)
@@ -79,6 +106,16 @@ $(BUILD)/fuzz_%.o: ../fuzz/fuzz_%.cpp $(BUILD)/.flags
 
 $(BUILD)/fuzz_%: $(BUILD)/fuzz_%.o $(BUILD)/main_stubs.o $(OBJS)
 	$(CXX) $(SANITIZE) -fsanitize=fuzzer $^ $(LDLIBS) -o $@
+
+# Interval checks on a fake monotonic clock (clock_gettime() wrapped)
+all: $(BUILD)/clock_intervals
+
+$(BUILD)/clock_intervals: $(BUILD)/clock_intervals.o $(BUILD)/main_stubs.o $(OBJS)
+	$(CXX) $(SANITIZE) $^ $(LDLIBS) -Wl,--wrap=clock_gettime -o $@
+
+$(BUILD)/clock_intervals.o: clock_intervals.cpp $(BUILD)/.flags
+	@mkdir -p $(dir $@)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SANITIZE) -c $< -o $@
 
 -include $(shell find $(BUILD) -name '*.d' 2>/dev/null)
 

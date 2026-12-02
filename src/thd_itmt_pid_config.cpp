@@ -1,6 +1,6 @@
 /*
  * thd_itmt_pid_config.cpp: PID control of ITMT trips, enabled and tuned in
- * TDCONFDIR/itmt-pid.xml
+ * TDCONFDIR/itmt-pid.xml or TDCONFDIR/itmt-pid-<product name>.xml
  *
  * Copyright (C) 2026 Intel Corporation. All rights reserved.
  *
@@ -30,12 +30,71 @@
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 #include <unistd.h>
+#include <fstream>
+#include <vector>
 
 static constexpr int thd_xml_parse_options = XML_PARSE_NONET | XML_PARSE_NOERROR
 		| XML_PARSE_NOWARNING;
 
+std::string cthd_itmt_pid_config::product_file_part(
+		const std::string &product_name) {
+	const char *space = " \t\n\r";
+	size_t first = product_name.find_first_not_of(space);
+	size_t last = product_name.find_last_not_of(space);
+
+	if (first == std::string::npos)
+		return "";
+
+	std::string part = product_name.substr(first, last - first + 1);
+
+	if (part.size() > 128 || part[0] == '.')
+		return "";
+	for (char &c : part) {
+		unsigned char u = (unsigned char) c;
+
+		if (c == '/' || u < 0x20 || u == 0x7f)
+			return "";
+		if (c == ' ')
+			c = '-';
+	}
+
+	return part;
+}
+
+static std::string read_dmi(const char *name) {
+	std::ifstream dmi(std::string("/sys/class/dmi/id/") + name);
+	std::string value;
+
+	if (!dmi || !getline(dmi, value))
+		return "";
+
+	return cthd_itmt_pid_config::product_file_part(value);
+}
+
 void cthd_itmt_pid_config::load() {
 	std::string dir = TDCONFDIR;
+	std::string product = read_dmi("product_name");
+	std::vector<std::string> files;
+
+	/*
+	 * A file for this product and SKU, else for this product, is used
+	 * instead of itmt-pid.xml, also when it can't be used: then the PID
+	 * stays off.
+	 */
+	if (!product.empty()) {
+		std::string sku = read_dmi("product_sku");
+
+		if (!sku.empty())
+			files.push_back(dir + "/itmt-pid-" + product + "-" + sku + ".xml");
+		files.push_back(dir + "/itmt-pid-" + product + ".xml");
+	}
+	for (const std::string &file : files) {
+		if (!access(file.c_str(), F_OK)) {
+			thd_log_info("ITMT PID: using %s for this product\n", file.c_str());
+			load(file);
+			return;
+		}
+	}
 
 	load(dir + "/" "itmt-pid.xml");
 }
@@ -108,6 +167,18 @@ void cthd_itmt_pid_config::load(const std::string &filename) {
 			ret = parse_int_value(str, &i, 0, 5000);
 			if (ret == THD_SUCCESS)
 				set_point_offset = i;
+		} else if (!thd_strcasecmp_n(name, "BackstopOffset")) {
+			ret = parse_int_value(str, &i, 0, 5000);
+			if (ret == THD_SUCCESS)
+				backstop_offset = i;
+		} else if (!thd_strcasecmp_n(name, "AllowRaiseAboveSetPoint")) {
+			ret = parse_int_value(str, &i, 0, 1);
+			if (ret == THD_SUCCESS)
+				allow_raise_above_set_point = i;
+		} else if (!thd_strcasecmp_n(name, "CutFromLastLimit")) {
+			ret = parse_int_value(str, &i, 0, 1);
+			if (ret == THD_SUCCESS)
+				cut_from_last_limit = i;
 		} else if (!thd_strcasecmp_n(name, "ScaleWithRange")) {
 			ret = parse_int_value(str, &i, 0, 1);
 			if (ret == THD_SUCCESS)
@@ -144,10 +215,12 @@ void cthd_itmt_pid_config::load(const std::string &filename) {
 	}
 
 	thd_log_info("%s: ITMT PID %s, Kp %g Kd %g set point offset %d scale %s"
-			" (reference %d mW, %g-%g)\n", filename.c_str(),
+			" (reference %d mW, %g-%g) backstop offset %d allow raise %d"
+			" cut from last limit %d\n", filename.c_str(),
 			enable ? "enabled" : "disabled", kp, kd,
 			set_point_offset, scale_with_range ? "with range" : "off",
-			reference_range_mw, scale_min, scale_max);
+			reference_range_mw, scale_min, scale_max, backstop_offset,
+			allow_raise_above_set_point, cut_from_last_limit);
 }
 
 double cthd_itmt_pid_config::scale(long long range_uw) const {

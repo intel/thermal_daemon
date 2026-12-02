@@ -38,6 +38,7 @@
 
 #include "thd_cdev.h"
 #include "thd_engine.h"
+#include "thd_util.h"
 
 // Clamp to cdev min state or trip specific min if valid
 int cthd_cdev::thd_clamp_state_min(int _state, int temp_min_state, int temp_max_state)
@@ -266,7 +267,8 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 		int _max_state) {
 
 	time_t tm;
-	int ret;
+	long long ret;
+	bool cut_only = false;
 
 	if (!state && in_min_state() && zone_trip_limits.size() == 0) {
 		// This means that the there is no device in activated state
@@ -275,7 +277,7 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 		return THD_SUCCESS;
 	}
 
-	time(&tm);
+	tm = thd_interval_sec();
 
 	thd_log_debug(
 			">>thd_cdev_set_state temperature %d:%d index:%d state:%d :zone:%d trip_id:%d target_state_valid:%d target_value :%d force:%d min_state:%d max_state:%d\n",
@@ -379,15 +381,27 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 		_max_state = limit._max_state;
 		_min_state = limit._min_state;
 
+		zone_trip_limits_t *self = find_zone_trip_limit(zone_id, trip_id);
+
+		if (self && self->pid && pid_param)
+			self->hot = temperature
+					> target_temp - pid_param->set_point_offset;
+
 		/*
 		 * A gradual release PID limit owned by another trip: that trip's
-		 * PID drives the state. Otherwise this trip would run its own
-		 * control towards its own set point on the same device.
+		 * PID drives the state, and releases it. This trip only cuts,
+		 * while above its set point, within its own range. The owner
+		 * doesn't release past the state it asked for (pid_arbitrate()).
 		 */
 		if (limit.pid && (limit.zone != zone_id || limit.trip != trip_id)) {
-			thd_log_debug("PID limit owned by [%d: %d]: ignore\n",
-					limit.zone, limit.trip);
-			return THD_SUCCESS;
+			if (!self || !self->pid || !self->hot) {
+				thd_log_debug("PID limit owned by [%d: %d]: ignore\n",
+						limit.zone, limit.trip);
+				return THD_SUCCESS;
+			}
+			cut_only = true;
+			_max_state = self->_max_state;
+			_min_state = self->_min_state;
 		}
 
 		if (!first_entry && target_state_valid
@@ -398,8 +412,8 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 			return THD_SUCCESS;
 		}
 
-		if (!force && last_state == state && state
-			&& (tm - last_action_time) <= debounce_interval) {
+		if (!force && !cut_only && last_state == state && state
+			&& (!tm || (tm - last_action_time) <= debounce_interval)) {
 			thd_log_debug(
 				"Ignore: delay < debounce interval : %d, %d, %d, %d, %d\n",
 				set_point, temperature, index, get_curr_state(), max_state);
@@ -414,18 +428,34 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 			int erased = 0;
 			zone_trip_limits_t limit;
 
-			if (length) {
-				limit = zone_trip_limits[zone_trip_limits.size() - 1];
+			/*
+			 * Erase this trip's entry wherever it is. Only the last one
+			 * is the active limit; an entry left behind before it would
+			 * become the active limit later, of a trip no longer active.
+			 */
+			for (i = length - 1; i >= 0; --i) {
+				limit = zone_trip_limits[i];
 
 				if (limit.zone == zone_id && limit.trip == trip_id) {
-					i = zone_trip_limits.size() - 1;
 					_target_state_valid = limit.target_state_valid;
 					zone_trip_limits.erase(zone_trip_limits.begin() + i);
 					thd_log_info("Erased  [%d: %d %d\n", zone_id, trip_id,
 							target_value);
-					erased = 1;
-
+					erased = (i == length - 1);
+					break;
 				}
+			}
+
+			/*
+			 * The next limit is a PID one: its trip's PID takes over
+			 * from the current state at its next call.
+			 */
+			if (erased && zone_trip_limits.size()
+					&& zone_trip_limits.back().pid) {
+				thd_log_debug("PID limit [%d: %d] takes over\n",
+						zone_trip_limits.back().zone,
+						zone_trip_limits.back().trip);
+				return THD_SUCCESS;
 			}
 
 			if (zone_trip_limits.size()) {
@@ -468,7 +498,11 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 		}
 	}
 
-	last_action_time = tm;
+	time_t prev_action_time = last_action_time;
+	int prev_state = last_state;
+
+	if (tm)
+		last_action_time = tm;
 	last_state = state;
 
 	curr_state = get_curr_state();
@@ -532,18 +566,41 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 				/*
 				 * With gradual release, release from the current limit:
 				 * stepping from the measured power (e.g. near idle)
-				 * would limit further while asked to release.
+				 * would limit further while asked to release. With
+				 * cut_from_last_limit, cut from the current limit too,
+				 * unless the power read is clearly below it: a load held
+				 * at PL1 reads a few hundred mW below it. Clearly: by 5 %
+				 * of the limit, at least 0.5 W. A power that can't be
+				 * read (0) cuts from the limit.
 				 */
 				if (pid_param->gradual_release)
 					ret = pid_gradual_bound(ret, inverted, set_point,
 							target_temp - pid_param->set_point_offset,
-							temperature, pid);
+							temperature, pid, *pid_param);
 				if (pid_param->gradual_release
-						&& ((inverted && ret >= 0) || (!inverted && ret <= 0)))
+						&& (inverted ? ret >= 0 : ret <= 0))
 					ret += get_curr_state();
-				else
+				else if (pid_param->gradual_release
+						&& pid_param->cut_from_last_limit) {
+					long long last = get_curr_state();
+					long long now = get_curr_state(true);
+					long long margin = llabs(last) / 20;
+
+					if (margin < 500000)
+						margin = 500000;
+					ret += (now > 0 && (inverted ? last - now : now - last) > margin)
+							? now : last;
+				} else
 					ret += get_curr_state(true);
 			}
+		} else if (state == 0) {
+			/*
+			 * Absolute PID, trip cleared: restore min_state, as the
+			 * incremental PID does. Its integral restarts with the
+			 * current state each time, so running it here held the
+			 * limit until the zone was reset.
+			 */
+			ret = get_min_state();
 		} else {
 			/* Absolute PID: output is the desired offset from min_state */
 			int initial_val = get_curr_state(true) - get_min_state();
@@ -556,13 +613,14 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 		}
 
 		/*
-		 * Clamp to the trip's own range (ITMT PL1 min/max): never less
-		 * limited than _min_state, never more limited than _max_state.
-		 * The latter is applied last, as the default controller does, so
-		 * an entry whose PL1 minimum is above the device range (e.g. 28 W
-		 * with PL1 at most 20 W) doesn't limit at all.
+		 * Clamp to the trip's own range (ITMT PL1 min/max, XML
+		 * TargetMinState/TargetMaxState): never less limited than
+		 * _min_state, never more limited than _max_state. The latter is
+		 * applied last, as the default controller does, so an entry whose
+		 * PL1 minimum is above the device range (e.g. 28 W with PL1 at
+		 * most 20 W) doesn't limit at all.
 		 */
-		if (state && pid_param->gradual_release && _min_state && _max_state) {
+		if (state && _min_state && _max_state) {
 			if (inverted) {
 				if (ret > _min_state)
 					ret = _min_state;
@@ -588,6 +646,18 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 			if (ret > get_min_state())
 				ret = get_min_state();
 		}
+		if (state && pid_param->gradual_release) {
+			int arbitrated = (int) ret;
+
+			if (!pid_arbitrate(&arbitrated, zone_id, trip_id, cut_only)) {
+				/* Not a cut: the owner's PID drives the state */
+				last_action_time = prev_action_time;
+				last_state = prev_state;
+				return THD_SUCCESS;
+			}
+			ret = arbitrated;
+		}
+
 		bool releasing = (state == 0 && pid_param->gradual_release
 				&& ret != get_min_state());
 
@@ -619,6 +689,9 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 					ret = -ret;
 				ret += get_curr_state(true);
 			}
+		} else if (state == 0) {
+			/* As for a trip PID: restore min_state when cleared */
+			ret = get_min_state();
 		} else {
 			int initial_val = get_curr_state(true) - get_min_state();
 			if (inverted)
@@ -649,6 +722,10 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 				set_point, temperature, index, type_str.c_str(),
 				get_curr_state(), max_state);
 		ret = THD_SUCCESS;
+
+		/* Cleared: the next activation starts from new samples */
+		if (state == 0)
+			pid_ctrl.reset();
 	} else {
 		if (state)
 			ret = thd_cdev_exponential_controller(set_point, target_temp,
@@ -665,27 +742,77 @@ int cthd_cdev::thd_cdev_set_state(int set_point, int target_temp,
 	return ret;
 }
 
+zone_trip_limits_t *cthd_cdev::find_zone_trip_limit(int zone_id, int trip_id) {
+	for (zone_trip_limits_t &limit : zone_trip_limits) {
+		if (limit.zone == zone_id && limit.trip == trip_id)
+			return &limit;
+	}
+
+	return nullptr;
+}
+
+/*
+ * Arbitrate a gradual release PID state between the trips limiting this
+ * device: the most limiting request applies.
+ * The trip owning the limit (cut_only false) doesn't release past the
+ * last state another PID trip above its set point asked for.
+ * Another trip (cut_only true) records the state it asks for; it is
+ * applied only if it limits more than the current state.
+ * Return false when the state must not be changed.
+ */
+bool cthd_cdev::pid_arbitrate(int *state, int zone_id, int trip_id,
+		bool cut_only) {
+	zone_trip_limits_t *self = find_zone_trip_limit(zone_id, trip_id);
+
+	if (cut_only) {
+		if (self)
+			self->request = *state;
+
+		return cmp_current_state(*state) > 0;
+	}
+
+	for (const zone_trip_limits_t &limit : zone_trip_limits) {
+		if (&limit == self || !limit.pid || !limit.hot || !limit.request)
+			continue;
+
+		bool more = (min_state > max_state) ? limit.request < *state
+				: limit.request > *state;
+
+		if (more) {
+			thd_log_debug("PID limit [%d: %d] holds %d\n", limit.zone,
+					limit.trip, limit.request);
+			*state = limit.request;
+		}
+	}
+	if (self)
+		self->request = *state;
+
+	return true;
+}
+
 /*
  * Bounds for a gradual release PID's change of state "delta" (already in
  * state direction, + = more cooling unless "inverted"):
  *
  * - Guard: while the temperature is above the set point, never release.
  *   The derivative term reacts to a falling temperature, which must not
- *   raise the limit while still too hot.
- * - Backstop: at or above the trip temperature + 1 C, cool at least as hard
+ *   raise the limit while still too hot. Off with
+ *   allow_raise_above_set_point.
+ * - Backstop: at or above the trip temperature + backstop_offset (1 C by
+ *   default), cool at least as hard
  *   as the default controller: the step doubled on each consecutive call.
  *   The PID's integral part is slow, this bounds the overshoot after a fast
- *   rise.
+ *   rise. Off with a backstop_offset of 0.
  */
-int cthd_cdev::pid_gradual_bound(int delta, bool inverted, int trip_temp,
-		int set_point, int temperature, cthd_pid &pid) {
+long long cthd_cdev::pid_gradual_bound(long long delta, bool inverted, int trip_temp,
+		int set_point, int temperature, cthd_pid &pid, const pid_param_t &param) {
 	/* > 0: more cooling */
-	long long cool = inverted ? -(long long) delta : delta;
+	long long cool = inverted ? -delta : delta;
 
-	if (temperature > set_point && cool < 0)
+	if (!param.allow_raise_above_set_point && temperature > set_point && cool < 0)
 		cool = 0;
 
-	if (temperature >= trip_temp + 1000) {
+	if (param.backstop_offset && temperature >= (long long) trip_temp + param.backstop_offset) {
 		/* The default controller's step: inc_val if set, else inc_dec_val */
 		long long step = inc_val ? llabs(inc_val) : llabs(inc_dec_val);
 
@@ -706,7 +833,7 @@ int cthd_cdev::pid_gradual_bound(int delta, bool inverted, int trip_temp,
 	if (cool > INT_MAX / 2)
 		cool = INT_MAX / 2;
 
-	return (int) (inverted ? -cool : cool);
+	return inverted ? -cool : cool;
 }
 
 /*

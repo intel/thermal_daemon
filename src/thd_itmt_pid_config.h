@@ -29,7 +29,8 @@
 #include <string>
 
 /*
- * With TDCONFDIR/itmt-pid.xml (installed by default, Enable 1): ITMT entries
+ * With TDCONFDIR/itmt-pid.xml (installed by default, Enable 1), or a file
+ * for this product, TDCONFDIR/itmt-pid-<product name>[-<sku>].xml: ITMT entries
  * only give a trip and a PL1 range, so they are controlled by an incremental
  * PID. Below the trip the limit is released gradually. Without the file, if
  * it can't be parsed or with Enable 0, the default controller is used.
@@ -66,6 +67,9 @@
  *		<Kp>30</Kp>
  *		<Kd>1000</Kd>
  *		<SetPointOffset>500</SetPointOffset>	millicelsius
+ *		<BackstopOffset>1000</BackstopOffset>	millicelsius, 0: off
+ *		<AllowRaiseAboveSetPoint>0</AllowRaiseAboveSetPoint>
+ *		<CutFromLastLimit>0</CutFromLastLimit>
  *		<ScaleWithRange>1</ScaleWithRange>	0: Kp and Kd as given
  *		<ReferenceRange>17000</ReferenceRange>	mW
  *		<ScaleMin>0.5</ScaleMin>
@@ -85,14 +89,29 @@ public:
 	double kp = ITMT_PID_KP;
 	double kd = ITMT_PID_KD;
 	int set_point_offset = ITMT_PID_SET_POINT_OFFSET;
+	int backstop_offset = 1000;
+	bool allow_raise_above_set_point = false;
+	bool cut_from_last_limit = false;
 	bool scale_with_range = true;
 	int reference_range_mw = ITMT_PID_REFERENCE_RANGE_MW;
 	double scale_min = ITMT_PID_SCALE_MIN;
 	double scale_max = ITMT_PID_SCALE_MAX;
 
-	/* Read TDCONFDIR/itmt-pid.xml if present: enabled unless Enable is 0 */
+	/*
+	 * Read the first present of TDCONFDIR/itmt-pid-<product>-<sku>.xml,
+	 * TDCONFDIR/itmt-pid-<product>.xml and TDCONFDIR/itmt-pid.xml:
+	 * enabled unless Enable is 0. <product> and <sku> are the DMI product
+	 * name and SKU, see product_file_part().
+	 */
 	void load();
 	void load(const std::string &filename);
+
+	/*
+	 * A DMI product name or SKU as part of a file name: trimmed, spaces as
+	 * "-". Empty if it is empty, longer than 128 characters, starts with
+	 * "." or contains "/" or a control character.
+	 */
+	static std::string product_file_part(const std::string &product_name);
 
 	/* Gain scale for a PL1 range in uW */
 	double scale(long long range_uw) const;

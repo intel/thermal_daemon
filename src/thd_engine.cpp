@@ -176,7 +176,7 @@ void cthd_engine::thd_engine_thread() {
 			thd_log_warn("Write to pipe failed\n");
 			continue;
 		}
-		time(&tm);
+		tm = thd_interval_sec();
 		rapl_power_meter.rapl_measure_power();
 		bool keep_alive_pending = false;
 
@@ -190,10 +190,11 @@ void cthd_engine::thd_engine_thread() {
 			} else if (event == cthd_kobj_uevent::THERMAL_EVENT) {
 				time_t tm;
 
-				time(&tm);
+				tm = thd_interval_sec();
 				thd_log_debug("kobj uevent for thermal\n");
-				if ((tm - thz_last_uevent_time)
-						>= thz_notify_debounce_interval) {
+				/* 0: not yet */
+				if (tm && (!thz_last_uevent_time || (tm - thz_last_uevent_time)
+						>= thz_notify_debounce_interval)) {
 					thd_engine_lock();
 					for (i = 0; i < zones.size(); ++i) {
 						cthd_zone *zone = zones[i].get();
@@ -203,10 +204,12 @@ void cthd_engine::thd_engine_thread() {
 				} else {
 					thd_log_debug("IGNORE THZ kevent\n");
 				}
-				thz_last_uevent_time = tm;
+				if (tm)
+					thz_last_uevent_time = tm;
 			}
 		}
-		if (n == 0 || (tm - thz_last_temp_ind_time) >= poll_timeout_sec) {
+		if (n == 0 || (tm && (!thz_last_temp_ind_time
+				|| (tm - thz_last_temp_ind_time) >= poll_timeout_sec))) {
 			if (!status) {
 				thd_log_msg("Thermal Daemon is disabled\n");
 				continue;
@@ -218,7 +221,8 @@ void cthd_engine::thd_engine_thread() {
 				zone->zone_temperature_notification(0, 0);
 			}
 			thd_engine_unlock();
-			thz_last_temp_ind_time = tm;
+			if (tm)
+				thz_last_temp_ind_time = tm;
 		}
 		if (wakeup_fd >= 0 && (poll_fds[wakeup_fd].revents & POLLIN)) {
 			message_capsul_t msg;
@@ -243,7 +247,8 @@ void cthd_engine::thd_engine_thread() {
 			}
 		}
 
-		if ((tm - thz_last_update_event_time) >= thd_poll_interval) {
+		if (tm && (!thz_last_update_event_time
+				|| (tm - thz_last_update_event_time) >= thd_poll_interval)) {
 			thd_engine_lock();
 			update_engine_state();
 			thd_engine_unlock();

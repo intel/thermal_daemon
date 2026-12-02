@@ -12,11 +12,10 @@ period), sampling period 1 s:
 
   1. SEN2 40 C: PL1 at the PPCC maximum, 35 W.
   2. SEN2 51 C, package power 35 W: above the 30 W limit of the 50 C
-     entry, so PL1 is set to 30 W at once, then steps of 2 W down to the
-     limit interpolated half way between 30 and 20 W: 25 W.
+     entry, so PL1 steps down by 2 W, from the power drawn, to the limit
+     interpolated half way between 30 and 20 W: 25 W.
   3. SEN2 53.5 C: the 52 C entry is reached with the power above its
-     20 W: PL1 20 W at once, then down to half way between 20 and 10 W:
-     15 W.
+     20 W: PL1 steps down by 2 W to half way between 20 and 10 W: 15 W.
   4. SEN2 51 C: PL1 released to 25 W, at most 1 W per write.
   5. SEN2 40 C: PL1 back at 35 W.
   6. Demand 22 W, below the 30 W limit, SEN2 51 C: PL1 is set to the
@@ -69,16 +68,17 @@ def run(g):
     g.set_temp("SEN2", 51)
     expect_pl1(g, 25, "SEN2 51 C, interpolated limit")
     d = steps(g, n)
-    g.check(d[:1] == [-5] and all(-2.01 <= x < 0 for x in d[1:]),
-            "set to the 30 W entry limit, then steps of at most 2 W "
+    # The first step starts from the power drawn, a little below PL1
+    g.check(d and all(-2.05 <= x < 0 for x in d),
+            "steps of at most 2 W down to the interpolated limit "
             "expected: %s" % d)
 
     n = len(g.rapl_writes("mmio"))
     g.set_temp("SEN2", 53.5)
     expect_pl1(g, 15, "SEN2 53.5 C, interpolated limit")
     d = steps(g, n)
-    g.check(d[:1] == [-5] and all(-2.01 <= x < 0 for x in d[1:]),
-            "set to the 20 W entry limit, then steps of at most 2 W "
+    g.check(d and all(-2.05 <= x < 0 for x in d),
+            "steps of at most 2 W down to the interpolated limit "
             "expected: %s" % d)
     writes = [w["value"] / 1e6 for w in g.rapl_writes("mmio")]
     g.check(min(writes) >= 15 - 0.01,

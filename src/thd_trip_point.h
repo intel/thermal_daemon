@@ -150,6 +150,8 @@ private:
 	bool trip_on;
 	bool poll_on;
 	bool temporary = false;
+	/* Temporary trip: monotonic time after which the limit is no longer held */
+	long long carry_hold_end_ms = 0;
 
 	cthd_cdev *depend_cdev;
 	int depend_cdev_state;
@@ -198,10 +200,11 @@ public:
 	}
 	/*
 	 * A temporary trip holding a power limit over a change of the adaptive
-	 * target: request held while the sensor is at or above hold_temp, below
-	 * it released by step * unlimit_coeff per sampling period (0.1 s); the
-	 * trip is done once released.
+	 * target: request held while the sensor is at or above hold_temp, for
+	 * at most carry_hold_ms; otherwise released by step * unlimit_coeff per
+	 * sampling period (0.1 s). The trip is done once released.
 	 */
+	static const int carry_hold_ms = 60000;
 	void carry_init(cthd_cdev &cdev, int hold_temp, int request, int step,
 			int unlimit_coeff, int sampling_period);
 	bool carry_finished() const {

@@ -143,6 +143,9 @@ def run_scenario(scenario_path, outdir, platform, timeout=600):
         # non-adaptive mode. Set "cpu_model" for e.g. adaptive-only CPUs.
         qemu_opts.append("-cpu host,family=6,model=%d"
                          % platform.get("cpu_model", DEFAULT_CPU_MODEL))
+    if platform.get("smbios"):
+        # e.g. "type=1,sku=0E1C": DMI strings, no spaces
+        qemu_opts.append("-smbios " + platform["smbios"])
     if qemu_opts:
         cmd.append("--qemu-opts=" + " ".join(qemu_opts))
 
