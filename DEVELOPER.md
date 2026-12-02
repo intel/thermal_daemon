@@ -223,6 +223,23 @@ for (;;) {
 }
 ```
 
+`rapl_measure_power()` averages the change of each RAPL energy counter
+over boot time since the last sample, at least 500 ms before. Boot time
+less monotonic time is the time suspended: read before the energy
+counters it bounds that time from below, and read after them from above.
+A sample restarts, keeping the last power, only when its lower bound
+passes the upper bound of the last sample by more than 2 ms, so a sample
+with no suspend between its energy reads and the last ones never
+restarts. A suspend between the clock reads around the energy reads
+cannot be placed before or after a counter read; it is not detected, and
+the next sample averages over it as before. So is a suspend no longer
+than the delays between those clock reads plus 2 ms. A sample whose
+monotonic read fails is not checked and averages as before. If that read
+or the boot time read after the energy counters fails, the next sample
+is not checked either.
+`test/unit/rapl_meter.cpp` puts a suspend and a delay in every gap
+between the reads of three samples, and fails each clock read.
+
 Timing, and why it confuses people:
 
 * `--poll-interval` (default **4 s**) sets both the poll timeout *and* the
@@ -237,6 +254,9 @@ Timing, and why it confuses people:
   "interval elapsed" check keeps using the original interval. Worth knowing
   before you conclude a timing bug.
 * A `thermal-conf.xml` `<PollingInterval>` overrides the command line.
+* The loop measures these intervals in seconds of the boot time clock, so
+  setting the wall clock neither stops nor hurries them, and time suspended
+  counts.
 
 The path from a wakeup to a hardware write:
 
@@ -287,7 +307,7 @@ zone_temperature_notification()
    cdev that accepted the call — so cooling devices are exhausted **in order**,
    and only when the first has nothing left to give does the second get used.
    `PARALLEL` acts on all of them. A per-cdev `sampling_period` rate-limits
-   activation.
+   activation, in seconds of the boot time clock.
 
 There is one deliberate exception to "skip if already in max_state": a
 PID-controlled cdev with an inverted range keeps getting called at `max_state`,
@@ -309,7 +329,7 @@ changing anything. The essentials:
   descending depending on range direction) so the last element is the most
   restrictive, and that is the one applied.
 * **Debounce.** Repeated activations within `debounce_interval` (default 2 s)
-  are ignored.
+  are ignored. The interval is in seconds of the boot time clock.
 * Then one of four control strategies, in priority order:
   1. **explicit target state** — write exactly what was asked for (this is what
      DPTF PSVT/ITMT tables use);
@@ -341,6 +361,31 @@ difference is what the output is applied to:
 
 The `±` is the inverted-range handling again. Configure via `<PidControl>` in
 `thermal-conf.xml`, either per trip-cdev binding or per cooling device.
+
+The PID measures the sample interval in whole seconds of `CLOCK_BOOTTIME`: a
+wall clock change doesn't affect it, and a suspend counts as time passed, so
+the error change across a suspend is spread over the whole suspend.
+
+For gradual ITMT trips, `BackstopOffset` sets the distance above the trip
+where the minimum cut starts doubling on successive samples (0..5000
+millicelsius, default 1000). Zero disables it: then only the PID cuts
+PL1, even far above the trip. `AllowRaiseAboveSetPoint` (0 or 1,
+default 0) lets a falling temperature raise PL1 while the trip is
+active and the temperature is above the set point. With two sensors on
+one PL1, only the sensor that owns the limit raises it, and not past
+the last limit that another sensor above its set point asked for.
+
+`CutFromLastLimit` (0 or 1, default 0) selects the base for a cut.
+Zero uses the state the cooling device reports, which for RAPL can be
+the measured package power. One uses the last requested limit, so a
+load held at PL1, which reads a few hundred mW below it, does not lose
+that gap with every cut. When the device reports clearly less than
+the limit, by 5 % of it and at least 0.5 W, the cut starts from the
+reported state as with zero, so a light load is limited by the first
+cut. A load closer to the limit is limited once the cuts have taken up
+that gap, and a limit lowered by firmware or another program is seen
+only when it is that far below. A state that can't be read (0) cuts
+from the limit.
 
 ---
 
@@ -400,7 +445,9 @@ containing nested repositories. Tables that matter:
 condition in it matches (logical AND), and the first matching set wins
 (`evaluate_conditions()`). Each condition names a quantity, a comparison
 (`==`, `<=`, `>=`, `!=`), an argument, and optionally a dwell time — the
-condition must hold continuously for that long before it counts.
+condition must hold continuously for that long, in seconds of the boot
+time clock,
+before it counts.
 
 thermald can evaluate only a subset of the ~80 DPTF condition types:
 
@@ -590,7 +637,6 @@ adaptive mode tears everything down.
 temperatures and trips from a debug log;
 [tools/thermal_temp_dump.py](tools/thermal_temp_dump.py) and
 [tools/thermal_config_dump.py](tools/thermal_config_dump.py) are also useful.
-`ThermalMonitor` (a separate GUI, referenced from the man page) talks over D-Bus.
 
 ### Testing
 

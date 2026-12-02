@@ -95,7 +95,8 @@ thermald_SOURCES = \
 man5_MANS = man/thermal-conf.xml.5
 man8_MANS = man/thermald.8
 
-thermald-resource.c: $(top_srcdir)/thermald-resource.gresource.xml
+thermald-resource.c: $(top_srcdir)/thermald-resource.gresource.xml \
+		$(top_srcdir)/src/thd_dbus_interface.xml
 	$(AM_V_GEN) glib-compile-resources --generate-source --sourcedir=${top_srcdir} $<
 
 CLEANFILES = $(BUILT_SOURCES)

@@ -28,6 +28,7 @@
 #include <sys/reboot.h>
 #include "thd_trip_point.h"
 #include "thd_engine.h"
+#include "thd_util.h"
 
 cthd_trip_point::cthd_trip_point(int _index, trip_point_type_t _type, unsigned
 int _temp, unsigned int _hyst, int _zone_id, int _sensor_id,
@@ -277,9 +278,13 @@ bool cthd_trip_point::thd_trip_point_check(int id, unsigned int read_temp,
 			cthd_cdev *cdev = cdevs[i].cdev;
 
 			if (cdevs[i].sampling_priod) {
-				time_t tm;
-				time(&tm);
-				if ((tm - cdevs[i].last_op_time) < cdevs[i].sampling_priod) {
+				time_t tm = thd_interval_sec();
+
+				if (!tm)
+					break;
+				/* 0: no action yet */
+				if (cdevs[i].last_op_time
+						&& (tm - cdevs[i].last_op_time) < cdevs[i].sampling_priod) {
 					thd_log_debug("Too early to act zone:%d index %d tm %jd\n",
 							zone_id, cdev->thd_cdev_get_index(),
 							(intmax_t)tm - cdevs[i].last_op_time);
@@ -335,7 +340,7 @@ bool cthd_trip_point::thd_trip_point_check(int id, unsigned int read_temp,
 					cdev->get_cdev_type().c_str());
 
 
-			if (cdev->in_min_state()) {
+			if (cdev->in_min_state() && !cdevs[i].pid_param.gradual_release) {
 				thd_log_debug("Need to switch to next cdev\n");
 				// No scope of control with this cdev
 				continue;
@@ -426,6 +431,9 @@ void cthd_trip_point::thd_trip_cdev_state_reset(int force) {
 		}
 		thd_log_debug("thd_trip_cdev_state_reset index %d:%s\n",
 				cdev->thd_cdev_get_index(), cdev->get_cdev_type().c_str());
+
+		if (cdevs[i].pid_param.gradual_release)
+			cdevs[i].pid.reset();
 
 		if (!force && cdev->in_min_state()) {
 			thd_log_debug("Need to switch to next cdev\n");
@@ -552,6 +560,19 @@ void cthd_trip_point::step_control(trip_pt_cdev_t &c, unsigned int read_temp) {
 			band = i;
 	}
 
+	/*
+	 * A limit carried over a target change is held for a bounded time:
+	 * the sensor can stay at the old trip under the old limit, while the
+	 * new target allows more. Then it is released; the new target's trips
+	 * limit again if they are exceeded.
+	 */
+	if (temporary && band >= 0 && monotonic_ms() >= carry_hold_end_ms) {
+		if (c.step_band >= 0)
+			thd_log_info("zone %d: limit carried over the target change held "
+					"%d s, releasing\n", zone_id, carry_hold_ms / 1000);
+		band = -1;
+	}
+
 	const step_point_t &p = points[band < 0 ? 0 : band];
 	long long limit = no_limit;
 
@@ -601,7 +622,13 @@ void cthd_trip_point::step_control(trip_pt_cdev_t &c, unsigned int read_temp) {
 			thd_log_debug("step zone:%d trip:%d reached %d, power:%lld\n",
 					zone_id, index, p.temp, power);
 			if (power > point_limit) {
-				limit = request = point_limit;
+				/*
+				 * Step down to the point's limit from the power drawn,
+				 * not to it at once: a sensor reading whole degrees at
+				 * a point would make each visit a full cut.
+				 */
+				if (power < request)
+					request = power;
 			} else if (power > 0 && power < request) {
 				/* Not below the device's lowest power limit */
 				request = power;
@@ -658,6 +685,7 @@ void cthd_trip_point::carry_init(cthd_cdev &cdev, int hold_temp, int request,
 	thd_trip_point_add_step_point(cdev, point, sampling_period);
 
 	temporary = true;
+	carry_hold_end_ms = monotonic_ms() + carry_hold_ms;
 	cdevs[0].step_request = request;
 	cdevs[0].step_active = true;
 	cdevs[0].step_band = 0;

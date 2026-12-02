@@ -1531,7 +1531,11 @@ int cthd_gddv::compare_condition(const struct condition& condition,
 }
 
 int cthd_gddv::compare_time(const struct condition& condition) {
-	int elapsed = time(nullptr) - condition.state_entry_time;
+	time_t now = thd_interval_sec();
+
+	if (!now)
+		return THD_ERROR;
+	int elapsed = now - condition.state_entry_time;
 
 	switch (condition.time_comparison) {
 	case ADAPTIVE_EQUAL:
@@ -1799,7 +1803,7 @@ int cthd_gddv::evaluate_condition(struct condition& condition) {
 		if (condition.time) {
 			thd_log_debug("time condition matched %jd\n", (intmax_t)condition.state_entry_time);
 			if (condition.state_entry_time == 0) {
-				condition.state_entry_time = time(nullptr);
+				condition.state_entry_time = thd_interval_sec();
 				return THD_ERROR;
 			} else {
 				ret = compare_time(condition);
@@ -2180,7 +2184,9 @@ int cthd_gddv::format_dv_filename(std::stringstream& file_name)
 // This is for test only and hence conditionally compiled
 // This file is stored at TDCONFDIR
 
-#define MAX_GDDV_FILE_SIZE	(4 * 1024)
+/* As large as a decompressed vault may be: an uncompressed vault file
+ * holds as much as a compressed one does after decompression */
+#define MAX_GDDV_FILE_SIZE	MAX_DATA_VAULT_SIZE
 
 std::unique_ptr<char[]> cthd_gddv::gddv_load(size_t *size)
 {

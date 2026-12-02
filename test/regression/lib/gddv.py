@@ -111,6 +111,7 @@ GREATER_OR_EQUAL = 3
 NOT_EQUAL = 4
 
 AND = 1
+FOR = 2
 
 IETM = "\\_SB_.IETM"
 TCPU = "\\_SB_.PC00.TCPU"
@@ -120,6 +121,12 @@ def cond(condition, comparison=EQUAL, argument=0, device=""):
     """One APCT condition. Conditions of a set are ANDed."""
     return dict(condition=condition, comparison=comparison,
                 argument=argument, device=device)
+
+
+def for_time(c, seconds, comparison=GREATER_OR_EQUAL):
+    """Condition c, which must have held for a time: thermald compares the
+    seconds since c first matched with `seconds`. Not last in a set."""
+    return dict(c, for_s=seconds, for_comparison=comparison)
 
 
 def temp_cond(sensor, comparison, celsius):
@@ -132,11 +139,18 @@ def encode_apct(condition_sets, version=2):
     """condition_sets: list of (target_id, [cond(), ...]), first match wins."""
     data = u64(version)
     for target, conditions in condition_sets:
-        data += u64(target) + u64(len(conditions))
+        count = len(conditions) + sum("for_s" in c for c in conditions)
+        data += u64(target) + u64(count)
         for i, c in enumerate(conditions):
             data += u64(c["condition"]) + string(c["device"])
             data += u64(0)        # skipped by thermald
             data += u64(c["comparison"]) + u64(c["argument"])
+            if "for_s" in c:
+                # The time is one more condition of the set, with its own
+                # operation: thermald always reads one after it
+                assert i < len(conditions) - 1, "for_time() last in a set"
+                data += u64(FOR) + u64(0) + string("") + u64(0)
+                data += u64(c["for_comparison"]) + u64(c["for_s"])
             if i < len(conditions) - 1:
                 data += u64(AND)
     return data

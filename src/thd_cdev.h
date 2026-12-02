@@ -42,6 +42,9 @@ typedef struct _zone_trip_limits{
 	int _max_state;
 	int _min_max_valid;
 	int pid;
+	/* PID entry above its set point, and the last state it asked for */
+	int hot;
+	int request;
 
 	_zone_trip_limits() {
 		zone = 0;
@@ -50,6 +53,8 @@ typedef struct _zone_trip_limits{
 		target_value = 0;
 		_min_state = _max_state = _min_max_valid = 0;
 		pid = 0;
+		hot = 0;
+		request = 0;
 	}
 
 	_zone_trip_limits(const _zone_trip_limits& x) = default;
@@ -144,8 +149,10 @@ public:
 			return dec_val < 0 ? -dec_val : dec_val;
 		return inc_dec_val < 0 ? -inc_dec_val : inc_dec_val;
 	}
-	int pid_gradual_bound(int delta, bool inverted, int trip_temp,
-			int set_point, int temperature, cthd_pid &pid);
+	zone_trip_limits_t *find_zone_trip_limit(int zone_id, int trip_id);
+	bool pid_arbitrate(int *state, int zone_id, int trip_id, bool cut_only);
+	long long pid_gradual_bound(long long delta, bool inverted, int trip_temp,
+			int set_point, int temperature, cthd_pid &pid, const pid_param_t &param);
 	virtual int thd_cdev_set_min_state(int zone_id, int trip_id);
 
 	virtual void thd_cdev_set_min_state_param(int arg) {
