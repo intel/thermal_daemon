@@ -27,6 +27,7 @@
  */
 
 #include "thd_parse.h"
+#include <initializer_list>
 #include <stdlib.h>
 #include <limits.h>
 #include <algorithm>
@@ -91,6 +92,24 @@ cthd_parse::cthd_parse() :
 #endif
 	filename_auto = name_run + "/" + "thermal-conf.xml.auto";
 	filename_auto_conf = name_conf + "/" + "thermal-conf.xml.auto";
+}
+
+/* An element named one of names, with elements in it */
+static bool is_container(xmlNode *node, std::initializer_list<const char *> names) {
+	bool elements = false;
+
+	for (xmlNode *child = node->children; child; child = child->next) {
+		if (child->type == XML_ELEMENT_NODE)
+			elements = true;
+	}
+	if (!elements)
+		return false;
+	for (const char *name : names) {
+		if (!thd_strcasecmp_n((const char *) node->name, name))
+			return true;
+	}
+
+	return false;
 }
 
 int cthd_parse::parser_init(const std::string& config_file) {
@@ -203,7 +222,8 @@ int cthd_parse::parse_new_trip_cdev(xmlNode * a_node, xmlDoc *doc,
 			DEBUG_PARSER_PRINT("node type: Element, name: %s value: %s\n", cur_node->name, xmlNodeListGetString(doc, cur_node->xmlChildrenNode, 1));
 			tmp_value = (char *) xmlNodeListGetString(doc,
 					cur_node->xmlChildrenNode, 1);
-			if (tmp_value) {
+			/* A container may have no text, see parse_new_trip_point() */
+			if (tmp_value || is_container(cur_node, { "PidControl" })) {
 				if (!thd_strcasecmp_n((const char*) cur_node->name, "type")) {
 					trip_cdev->type.assign((const char*) tmp_value);
 					string_trim(trip_cdev->type);
@@ -276,7 +296,12 @@ int cthd_parse::parse_new_trip_point(xmlNode * a_node, xmlDoc *doc,
 			tmp_value = (char *) xmlNodeListGetString(doc,
 					cur_node->xmlChildrenNode, 1);
 
-			if (!tmp_value) {
+			/*
+			 * A container written without white space between its
+			 * elements has no text: don't skip it.
+			 */
+			if (!tmp_value && !is_container(cur_node, { "CoolingDevice",
+					"DependsOn" })) {
 				continue;
 			}
 
@@ -474,7 +499,8 @@ int cthd_parse::parse_new_cooling_dev(xmlNode * a_node, xmlDoc *doc,
 			DEBUG_PARSER_PRINT("node type: Element, name: %s value: %s\n", cur_node->name, xmlNodeListGetString(doc, cur_node->xmlChildrenNode, 1));
 			tmp_value = (char*) xmlNodeListGetString(doc,
 					cur_node->xmlChildrenNode, 1);
-			if (tmp_value) {
+			/* A container may have no text, see parse_new_trip_point() */
+			if (tmp_value || is_container(cur_node, { "PidControl" })) {
 				if (!thd_strcasecmp_n((const char *) cur_node->name, "Index")) {
 					int val;
 
@@ -720,7 +746,9 @@ int cthd_parse::parse_new_sensor(xmlNode * a_node, xmlDoc *doc,
 			DEBUG_PARSER_PRINT("node type: Element, name: %s value: %s\n", cur_node->name, xmlNodeListGetString(doc, cur_node->xmlChildrenNode, 1));
 			tmp_value = (char*) xmlNodeListGetString(doc,
 					cur_node->xmlChildrenNode, 1);
-			if (tmp_value) {
+			/* A container may have no text, see parse_new_trip_point() */
+			if (tmp_value || is_container(cur_node, { "SensorLink",
+					"LinkSensor", "PollingTableEntry" })) {
 				if (!thd_strcasecmp_n((const char*) cur_node->name, "Type")) {
 					info_ptr->name.assign(tmp_value);
 					string_trim(info_ptr->name);
@@ -815,7 +843,9 @@ int cthd_parse::parse_new_platform_info(xmlNode * a_node, xmlDoc *doc,
 			tmp_value = (char*) xmlNodeListGetString(doc,
 					cur_node->xmlChildrenNode, 1);
 
-			if (!tmp_value) {
+			/* As for a trip point: a container may have no text */
+			if (!tmp_value && !is_container(cur_node, { "ThermalZones",
+					"ThermalSensors", "CoolingDevices", "PPCC" })) {
 				continue;
 			}
 
