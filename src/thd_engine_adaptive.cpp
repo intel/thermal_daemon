@@ -730,6 +730,8 @@ void cthd_engine_adaptive::set_int3400_target(struct adaptive_target &target) {
 
 void cthd_engine_adaptive::install_passive_default() {
 	thd_log_info("IETM_D0 processed\n");
+	zone_source_policy = ZONE_SOURCE_DEFAULT;
+	zone_source_target = 0;
 
 	carry_capture();
 	for (unsigned int i = 0; i < zones.size(); ++i) {
@@ -773,10 +775,12 @@ void cthd_engine_adaptive::set_notify_platform(struct adaptive_target &target) {
 	try {
 		value = std::stoul(target.argument, nullptr);
 	} catch (const std::invalid_argument &) {
+		notify_platform_active = false;
 		thd_log_warn("Invalid NotifyPlatform argument: %s\n",
 				target.argument.c_str());
 		return;
 	} catch (const std::out_of_range &) {
+		notify_platform_active = false;
 		thd_log_warn("NotifyPlatform argument out of range: %s\n",
 				target.argument.c_str());
 		return;
@@ -784,12 +788,17 @@ void cthd_engine_adaptive::set_notify_platform(struct adaptive_target &target) {
 
 	/* The int3400 driver parses imok as an unsigned int */
 	if (value > UINT_MAX) {
+		notify_platform_active = false;
 		thd_log_warn("NotifyPlatform argument out of range: %s\n",
 				target.argument.c_str());
 		return;
 	}
 	argument = value;
 
+	if (notify_platform_active && notify_platform_arg == argument)
+		return;
+
+	notify_platform_active = false;
 	if (write_int3400_imok(argument, "NotifyPlatform") == THD_SUCCESS) {
 		notify_platform_active = true;
 		notify_platform_arg = argument;
@@ -855,21 +864,74 @@ void cthd_engine_adaptive::execute_target(struct adaptive_target &target) {
 		cdev->set_adaptive_target(target);
 }
 
-void cthd_engine_adaptive::exec_fallback_target(int target) {
-	thd_log_debug("exec_fallback_target %d\n", target);
-	int3400_installed = 0;
-	notify_platform_active = false;
-	for (int i = 0; i < (int) gddv.targets.size(); i++) {
-		if (gddv.targets[i].target_id != (uint64_t) target)
-			continue;
-		execute_target(gddv.targets[i]);
+static bool is_supported_target_code(const std::string &code) {
+	return code == "PL1MAX" || code == "PL1MIN" || code == "PL1STEP"
+			|| code == "PL1TimeWindow" || code == "PL1PowerLimit"
+			|| code == "PL2PowerLimit" || code == "TccOffset"
+			|| code == "ITMT" || code == "ITMT3" || code == "PSVT"
+			|| code == "PSV" || code == "NotifyPlatform";
+}
+
+bool cthd_engine_adaptive::has_active_sub_policies() const {
+	for (size_t i = 0; i < gddv.sub_policies.size(); ++i) {
+		if (gddv.sub_policies[i].active)
+			return true;
 	}
+	return false;
+}
+
+bool cthd_engine_adaptive::any_sub_policy_matched() {
+	for (size_t s = 0; s < gddv.sub_policies.size(); ++s) {
+		struct adaptive_sub_policy &sub = gddv.sub_policies[s];
+		if (!sub.active)
+			continue;
+		int target_id = gddv.evaluate_sub_policy(sub);
+		if (target_id <= 0)
+			continue;
+		for (size_t i = 0; i < sub.targets.size(); ++i) {
+			if (sub.targets[i].target_id == (uint64_t) target_id
+					&& is_supported_target_code(sub.targets[i].code))
+				return true;
+		}
+	}
+	return false;
+}
+
+bool cthd_engine_adaptive::is_zone_target(
+		const struct adaptive_target &target) const {
+	return target.code == "PSVT"
+			|| ((target.code == "ITMT" || target.code == "ITMT3")
+					&& target.participant == int3400_path);
+}
+
+bool cthd_engine_adaptive::policy_has_zone_target(
+		const std::vector<struct adaptive_target> &targets,
+		uint64_t target_id, bool require_table) {
+	for (size_t i = 0; i < targets.size(); ++i) {
+		const struct adaptive_target &t = targets[i];
+		if (t.target_id != target_id || !is_zone_target(t))
+			continue;
+		if (!require_table)
+			return true;
+		if ((t.code == "ITMT" || t.code == "ITMT3")
+				&& gddv.find_itmt(t.argument))
+			return true;
+		if (t.code == "PSVT"
+				&& (gddv.find_psvt(t.argument) || gddv.find_def_psvt()))
+			return true;
+	}
+	return false;
 }
 
 // Called every polling interval
 void cthd_engine_adaptive::update_engine_state() {
 
 	int target = -1;
+	bool top_changed = false;
+	bool has_top_target = false;
+	uint64_t top_target_id = 0;
+	bool had_top_target = false;
+	uint64_t old_top_target_id = 0;
 
 	// When This means that gddv doesn't have any conditions
 	// no need to do any processing
@@ -881,42 +943,182 @@ void cthd_engine_adaptive::update_engine_state() {
 	// once here. This must come before the "No change in target"
 	// check, as target and current_matched_target are both -1 then.
 	if (fallback_id >= 0) {
+		has_top_target = true;
+		top_target_id = gddv.targets[fallback_id].target_id;
 		if (!policy_active) {
-			exec_fallback_target(gddv.targets[fallback_id].target_id);
-			policy_active = 1;
+			top_changed = true;
+		} else {
+			had_top_target = true;
+			old_top_target_id = top_target_id;
 		}
-		return;
+	} else {
+		target = gddv.evaluate_conditions();
+		if (current_matched_target > 0) {
+			had_top_target = true;
+			old_top_target_id = (uint64_t) current_matched_target;
+		}
+		if (target > 0) {
+			has_top_target = true;
+			top_target_id = (uint64_t) target;
+		}
+		if (current_matched_target != target)
+			top_changed = true;
 	}
 
-	target = gddv.evaluate_conditions();
+	bool changed = top_changed;
+	std::vector<int> sub_targets(gddv.sub_policies.size(), -1);
+	std::vector<int> old_sub_targets(gddv.sub_policies.size(), -1);
+	std::vector<bool> sub_changed(gddv.sub_policies.size(), false);
+	for (size_t s = 0; s < gddv.sub_policies.size(); ++s) {
+		if (!gddv.sub_policies[s].active)
+			continue;
+		old_sub_targets[s] = gddv.sub_policies[s].current_matched_target;
+		sub_targets[s] = gddv.evaluate_sub_policy(gddv.sub_policies[s]);
+		if (sub_targets[s] != old_sub_targets[s]) {
+			sub_changed[s] = true;
+			changed = true;
+		}
+	}
 
-	if (current_matched_target == target) {
+	if (!changed) {
 		thd_log_debug("No change in target\n");
 		return;
 	}
 
-	current_matched_target = target;
-
-	// No target matched
-	// It is possible that the target which matched last time didn't match
-	// because of conditions have changed.
-	// So in that case we have to install the default target.
-
-	int3400_installed = 0;
-	notify_platform_active = false;
-
-	if (target > 0) {
-		for (int i = 0; i < (int) gddv.targets.size(); i++) {
-			if (gddv.targets[i].target_id != (uint64_t) target)
-				continue;
-			execute_target(gddv.targets[i]);
-		}
-		policy_active = 1;
+	if (fallback_id < 0)
+		current_matched_target = target;
+	for (size_t s = 0; s < gddv.sub_policies.size(); ++s) {
+		if (gddv.sub_policies[s].active)
+			gddv.sub_policies[s].current_matched_target = sub_targets[s];
 	}
 
-	if (!int3400_installed) {
-		thd_log_info("Adaptive target doesn't have PSVT or ITMT target\n");
-		install_passive_default();
+	// Determine which policy supplies the thermal zone tables (PSVT/ITMT).
+	// Reinstall zone tables only when the supplying policy or its target
+	// changes, so unrelated sub-policy updates (e.g. PL2-only changes) do
+	// not reset thermal zones or trigger target-change power carry.
+	int new_zone_policy = ZONE_SOURCE_DEFAULT;
+	uint64_t new_zone_target = 0;
+	if (has_top_target
+			&& policy_has_zone_target(gddv.targets, top_target_id, false)) {
+		new_zone_policy = ZONE_SOURCE_TOP;
+		new_zone_target = top_target_id;
+	}
+	for (size_t s = 0; s < gddv.sub_policies.size(); ++s) {
+		if (gddv.sub_policies[s].active && sub_targets[s] > 0
+				&& policy_has_zone_target(gddv.sub_policies[s].targets,
+						(uint64_t) sub_targets[s], true)) {
+			new_zone_policy = (int) s;
+			new_zone_target = (uint64_t) sub_targets[s];
+		}
+	}
+
+	bool zone_changed = (new_zone_policy != zone_source_policy)
+			|| (new_zone_target != zone_source_target);
+
+	// Only re-execute non-zone target codes touched by policies whose
+	// target changed, so an unrelated sub-policy update does not replay
+	// unchanged top-level controls (e.g. PL1PowerLimit) over active
+	// thermal throttling while still resolving conflicts in priority order.
+	std::set<std::string> dirty_codes;
+	auto collect_dirty_codes = [&](
+			const std::vector<struct adaptive_target> &targets,
+			uint64_t target_id) {
+		for (size_t i = 0; i < targets.size(); ++i) {
+			const struct adaptive_target &t = targets[i];
+			if (t.target_id != target_id || is_zone_target(t))
+				continue;
+			if (t.code == "NotifyPlatform" && t.participant == int3400_path)
+				continue;
+			dirty_codes.insert(t.code);
+		}
+	};
+
+	if (top_changed) {
+		if (had_top_target)
+			collect_dirty_codes(gddv.targets, old_top_target_id);
+		if (has_top_target)
+			collect_dirty_codes(gddv.targets, top_target_id);
+	}
+	for (size_t s = 0; s < gddv.sub_policies.size(); ++s) {
+		if (!sub_changed[s])
+			continue;
+		if (old_sub_targets[s] > 0)
+			collect_dirty_codes(gddv.sub_policies[s].targets,
+					(uint64_t) old_sub_targets[s]);
+		if (sub_targets[s] > 0)
+			collect_dirty_codes(gddv.sub_policies[s].targets,
+					(uint64_t) sub_targets[s]);
+	}
+
+	// Changing PL1 bounds (PL1MAX/PL1MIN) or PSV overrides requires
+	// reinstalling the active zone table so ITMT bounds/PID scaling and
+	// trip temps stay in sync. PL1MAX and PL1PowerLimit both write the
+	// RAPL PL1 limit, so changing either must re-evaluate the other in
+	// priority order (without forcing a zone reset on PL1PowerLimit-only
+	// changes).
+	if (dirty_codes.count("PL1MAX") || dirty_codes.count("PL1MIN")
+			|| dirty_codes.count("PSV"))
+		zone_changed = true;
+	if (dirty_codes.count("PL1MAX"))
+		dirty_codes.insert("PL1PowerLimit");
+	if (dirty_codes.count("PL1PowerLimit"))
+		dirty_codes.insert("PL1MAX");
+
+	if (zone_changed)
+		int3400_installed = 0;
+
+	// Apply top-level AP target first, then active dynamic-idsp sub-policies
+	// in declaration order so dynamic sub-policies take precedence on conflict.
+	// Resolve the single winning IETM NotifyPlatform target so unrelated
+	// sub-policy changes do not replay or send conflicting IMOK values.
+	struct adaptive_target *winning_notify = nullptr;
+	auto apply_policy_targets = [&](
+			std::vector<struct adaptive_target> &targets,
+			uint64_t target_id, bool install_zones) {
+		for (size_t i = 0; i < targets.size(); ++i) {
+			struct adaptive_target &t = targets[i];
+			if (t.target_id != target_id)
+				continue;
+			if (t.code == "NotifyPlatform" && t.participant == int3400_path) {
+				winning_notify = &t;
+				continue;
+			}
+			if (is_zone_target(t)) {
+				if (!install_zones)
+					continue;
+			} else if (!(t.code == "PSV" && zone_changed)
+					&& !dirty_codes.count(t.code)) {
+				continue;
+			}
+			execute_target(t);
+		}
+		policy_active = 1;
+	};
+
+	if (has_top_target)
+		apply_policy_targets(gddv.targets, top_target_id,
+				zone_changed && new_zone_policy == ZONE_SOURCE_TOP);
+
+	for (size_t s = 0; s < gddv.sub_policies.size(); ++s) {
+		struct adaptive_sub_policy &sub = gddv.sub_policies[s];
+		if (!sub.active || sub_targets[s] <= 0)
+			continue;
+		apply_policy_targets(sub.targets, (uint64_t) sub_targets[s],
+				zone_changed && new_zone_policy == (int) s);
+	}
+
+	if (winning_notify)
+		set_notify_platform(*winning_notify);
+	else
+		notify_platform_active = false;
+
+	if (zone_changed) {
+		if (!int3400_installed) {
+			thd_log_info("Adaptive target doesn't have PSVT or ITMT target\n");
+			install_passive_default();
+		}
+		zone_source_policy = new_zone_policy;
+		zone_source_target = new_zone_target;
 	}
 }
 
@@ -1010,7 +1212,25 @@ int cthd_engine_adaptive::thd_engine_init(bool ignore_cpuid_check,
 		return res;
 	}
 
-	if (!gddv.conditions.size()) {
+	for (size_t s = 0; s < gddv.sub_policies.size(); ++s) {
+		struct adaptive_sub_policy &sub = gddv.sub_policies[s];
+		bool supported = false;
+		for (size_t i = 0; i < sub.targets.size(); ++i) {
+			if (is_supported_target_code(sub.targets[i].code)) {
+				supported = true;
+				break;
+			}
+		}
+		sub.active = supported;
+		if (supported)
+			thd_log_info("Dynamic sub-policy %s (%s): enabled\n",
+					sub.uuid.c_str(), sub.name.c_str());
+		else
+			thd_log_info("Dynamic sub-policy %s (%s): skipped (no supported actions)\n",
+					sub.uuid.c_str(), sub.name.c_str());
+	}
+
+	if (!gddv.conditions.size() && !has_active_sub_policies()) {
 		thd_log_info("No adaptive conditions present\n");
 
 		struct psvt *psvt = gddv.find_def_psvt();
@@ -1219,7 +1439,7 @@ int cthd_engine_adaptive::thd_engine_start() {
 				if (psvt) {
 					thd_log_info("IETM.D0 found\n");
 					install_passive_default();
-				} else {
+				} else if (!any_sub_policy_matched()) {
 					gddv.gddv_free();
 					return THD_ERROR;
 				}
