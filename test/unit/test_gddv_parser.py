@@ -119,6 +119,67 @@ def test_apct_apat():
             (2, "NotifyPlatform", "5")]
 
 
+def test_dynamic_idsp_sub_policies():
+    pl2_uuid = "F27632DA-005B-45B7-8DC7-206229D42705"
+    itm_uuid = "96468E72-220E-4A6E-AA8E-664D80E364FA"
+    other_base = "11111111-2222-3333-4444-555555555555"
+    orphan_uuid = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
+
+    out = parsed(gddv.encode({
+        "apct": [(1, [gddv.cond(gddv.DEFAULT)])],
+        "apat": [gddv.action(1, "Base", gddv.TCPU, "PL1PowerLimit", 30000)],
+        "dynamic_policies": [
+            {
+                "uuid": pl2_uuid,
+                "name": "PL2 AP Policy",
+                "apct": [(2, [gddv.cond(gddv.POWER_SOURCE, gddv.EQUAL, 1)]),
+                         (1, [gddv.cond(gddv.DEFAULT)])],
+                "apat": [gddv.action(1, "AC", gddv.TCPU, "PL2PowerLimit", 60000),
+                         gddv.action(2, "DC", gddv.TCPU, "PL2PowerLimit", 45000)],
+            },
+            {
+                "uuid": itm_uuid,
+                "name": "ITM AP Policy",
+                "apct": [(1, [gddv.cond(gddv.DEFAULT)])],
+                "apat": [gddv.action(1, "Perf", gddv.IETM, "ITMT", "ITM_P")],
+            },
+            {
+                "uuid": "22222222-3333-4444-5555-666666666666",
+                "base_uuid": other_base,
+                "name": "Other Base Policy",
+                "apct": [(1, [gddv.cond(gddv.DEFAULT)])],
+                "apat": [gddv.action(1, "X", gddv.TCPU, "PL2PowerLimit", 20000)],
+            },
+        ],
+        "raw": {
+            "/shared/export/%s/apct" % orphan_uuid.lower():
+                gddv.encode_apct([(1, [gddv.cond(gddv.DEFAULT)])]),
+            "/shared/export/%s/apat" % orphan_uuid.lower():
+                gddv.encode_apat([gddv.action(1, "Orphan", gddv.TCPU, "PL2PowerLimit", 25000)]),
+            "/shared/export/bbbbbbbb-cccc-dddd-eeee-ffffffffffff/apat":
+                gddv.u64(99),  # unsupported APAT version in undeclared export
+        },
+    }))
+
+    dyn = out["dynamic_policies"]
+    assert [p["uuid"] for p in dyn] == [pl2_uuid.lower(), itm_uuid.lower()]
+    assert [p["name"] for p in dyn] == ["PL2 AP Policy", "ITM AP Policy"]
+    assert [a["argument"] for a in dyn[0]["apat"]] == ["60000", "45000"]
+    assert dyn[1]["apat"][0]["code"] == "ITMT"
+    assert dyn[1]["apat"][0]["argument"] == "ITM_P"
+
+    # Truncated dynamic-idsp must not reject a valid top-level vault
+    trunc = parsed(gddv.encode({
+        "apct": [(1, [gddv.cond(gddv.DEFAULT)])],
+        "apat": [gddv.action(1, "Base", gddv.TCPU, "PL1MAX", 30000)],
+        "raw": {
+            "/shared/export/dynamic-idsp": gddv.u64(1) + gddv.string(pl2_uuid),
+        },
+    }))
+    assert trunc["dynamic_policies"] == []
+    assert len(trunc["apat"]) == 1
+
+
 def test_two_virtual_sensors_stay_separate():
     """6656673: VSCT/VSPT of VR1.D0 and VR2.D0 must not be merged."""
     out = parsed(gddv.encode({

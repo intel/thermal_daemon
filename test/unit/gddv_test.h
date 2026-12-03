@@ -125,6 +125,35 @@ class cthd_gddv_test {
 		o << "},\n \"idsp\": [";
 		for (size_t i = 0; i < g.idsps.size(); ++i)
 			o << (i ? ", " : "") << q(g.idsps[i]);
+
+		o << "],\n \"dynamic_policies\": [";
+		for (size_t i = 0; i < g.sub_policies.size(); ++i) {
+			const adaptive_sub_policy &sub = g.sub_policies[i];
+			o << (i ? ", " : "") << "{\"uuid\": " << q(sub.uuid)
+			  << ", \"name\": " << q(sub.name) << ", \"apct\": [";
+			for (size_t j = 0; j < sub.conditions.size(); ++j) {
+				o << (j ? ", " : "") << "[";
+				for (size_t k = 0; k < sub.conditions[j].size(); ++k) {
+					const condition &c = sub.conditions[j][k];
+					o << (k ? ", " : "") << "{\"target\": " << c.target
+					  << ", \"condition\": " << c.condition
+					  << ", \"device\": " << q(c.device)
+					  << ", \"comparison\": " << c.comparison
+					  << ", \"argument\": " << c.argument << "}";
+				}
+				o << "]";
+			}
+			o << "], \"apat\": [";
+			for (size_t j = 0; j < sub.targets.size(); ++j) {
+				const adaptive_target &t = sub.targets[j];
+				o << (j ? ", " : "") << "{\"target_id\": " << t.target_id
+				  << ", \"name\": " << q(t.name)
+				  << ", \"participant\": " << q(t.participant)
+				  << ", \"code\": " << q(t.code)
+				  << ", \"argument\": " << q(t.argument) << "}";
+			}
+			o << "]}";
+		}
 		o << "]";
 	}
 
@@ -138,8 +167,10 @@ public:
 
 		try {
 			ret = g.parse_gddv(buf, (int) size, nullptr, 0);
-			if (!ret)
+			if (!ret) {
+				g.finalize_dynamic_policies();
 				g.merge_appc();
+			}
 		} catch (std::exception &e) {
 			o << "{\"status\": \"error\", \"error\": " << q(e.what()) << "}\n";
 			json = o.str();
