@@ -68,6 +68,11 @@ protected:
 	int passive_def_processed;
 	int power_slider;
 	int int3400_installed;
+	static const int ZONE_SOURCE_NONE = -3;
+	static const int ZONE_SOURCE_DEFAULT = -2;
+	static const int ZONE_SOURCE_TOP = -1;
+	int zone_source_policy = ZONE_SOURCE_NONE;
+	uint64_t zone_source_target = 0;
 	bool notify_platform_active = false;
 	unsigned int notify_platform_arg = 0;
 	int thermal_devices_at_init = 0;
@@ -85,8 +90,13 @@ protected:
 	void set_trip(const std::string& device, const std::string& argument);
 	void set_int3400_target(struct adaptive_target &target);
 	void set_notify_platform(struct adaptive_target &target);
-	void exec_fallback_target(int target);
 	void execute_target(struct adaptive_target &target);
+	bool has_active_sub_policies() const;
+	bool any_sub_policy_matched();
+	bool is_zone_target(const struct adaptive_target &target) const;
+	bool policy_has_zone_target(
+			const std::vector<struct adaptive_target> &targets,
+			uint64_t target_id, bool require_table);
 	void install_passive_default();
 	int install_virtual_sensor(const struct vsensor &vs,
 			const std::vector<struct vspt_entry> &vspts);

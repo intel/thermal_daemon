@@ -211,6 +211,15 @@ def itmt_v1(entries, short_last=False):
 # (cthd_gddv::find_itmt)
 ITMT_UUID = "6BD40D2D-98AA-A44B-1A92-D22BDE3117F1"         # ITMT v1, v2
 ITMT3_UUID = "4215267F-F429-4776-9D84-D6C5992848A4"        # ITMT v3
+AP_UUID = "63BE270F-1C11-48FD-A6F7-3AF253FF3E2D"           # Adaptive Performance
+
+
+def encode_dynamic_idsp(entries, version=1):
+    """dynamic-idsp: version, then (instance_uuid, base_uuid, name) triples."""
+    data = u64(version)
+    for inst_uuid, base_uuid, name in entries:
+        data += string(inst_uuid) + string(base_uuid) + string(name)
+    return data
 
 
 def encode_idsp(uuids):
@@ -246,6 +255,19 @@ def encode(platform):
         data += key("/shared/tables/itmt/" + name, itmt_v1(entries))
     if "idsp" in platform:
         data += key("/participants/IETM/idsp", encode_idsp(platform["idsp"]))
+    if "dynamic_policies" in platform:
+        dyn = platform["dynamic_policies"]
+        idsp_entries = []
+        for p in dyn:
+            idsp_entries.append((p["uuid"], p.get("base_uuid", AP_UUID),
+                                 p.get("name", "")))
+            prefix = "/shared/export/%s/" % p["uuid"].lower()
+            if "apct" in p:
+                data += key(prefix + "apct", encode_apct(p["apct"]))
+            if "apat" in p:
+                data += key(prefix + "apat", encode_apat(p["apat"]))
+        data += key("/shared/export/dynamic-idsp",
+                    encode_dynamic_idsp(idsp_entries))
     for k, value in platform.get("raw", {}).items():
         data += key(k, value)     # arbitrary (e.g. malformed) items
     return data

@@ -222,6 +222,24 @@ struct vsensor {
 	std::vector<struct vspt_entry> vspts;
 };
 
+/* One entry from /shared/export/dynamic-idsp */
+struct dynamic_idsp_entry {
+	std::string uuid;	/* lowercase for matching /shared/export/<uuid>/ */
+	std::string base_uuid;
+	std::string name;
+};
+
+/* Independent Adaptive Performance sub-policy under /shared/export/<uuid>/ */
+struct adaptive_sub_policy {
+	std::string uuid;
+	std::string name;
+	std::vector<std::vector<struct condition>> conditions;
+	std::vector<struct adaptive_target> targets;
+	int current_target_matched = -1;
+	int current_matched_target = -1;
+	bool active = false;
+};
+
 class cthd_gddv {
 	/* test/unit/gddv_dump.cpp: parse a vault file and dump the tables */
 	friend class cthd_gddv_test;
@@ -233,6 +251,7 @@ private:
 	std::vector<struct psvt> psvts;
 	std::vector<struct itmt> itmts;
 	std::vector<std::string> idsps;
+	std::vector<struct dynamic_idsp_entry> dynamic_idsps;
 	std::vector<struct trippoint> trippoints;
 	std::string int3400_path;
 #ifndef ANDROID
@@ -270,8 +289,15 @@ private:
 	int merge_custom(struct custom_condition *custom,
 			struct condition *condition);
 	int merge_appc(void);
+	void finalize_dynamic_policies(void);
+	struct adaptive_sub_policy* get_or_create_sub_policy(const char *uuid);
+	int parse_dynamic_idsp(char *buf, int len);
 	int parse_appc(char *appc, int len);
+	int parse_apat_table(char *apat, int len,
+			std::vector<struct adaptive_target> &out);
 	int parse_apat(char *apat, int len);
+	int parse_apct_table(char *apct, int len,
+			std::vector<std::vector<struct condition>> &out);
 	int parse_apct(char *apct, int len);
 	int parse_ppcc(char *name, char *ppcc, int len);
 	int parse_psvt(char *name, char *psvt, int len);
@@ -297,11 +323,16 @@ private:
 	int evaluate_platform_type_condition(const struct condition& condition);
 	int evaluate_power_slider_condition(const struct condition& condition);
 	int evaluate_os_type_condition(const struct condition& condition);
-	int evaluate_condition(struct condition& condition);
-	int evaluate_condition_set(std::vector<struct condition>& condition_set);
+	int evaluate_condition(struct condition& condition, int current_matched);
+	int evaluate_condition_set(std::vector<struct condition>& condition_set,
+			int current_matched);
+	int evaluate_conditions_table(
+			std::vector<std::vector<struct condition>>& conds,
+			int& current_matched);
 	void exec_fallback_target(int target);
 	void dump_apat();
 	void dump_apct();
+	void dump_dynamic_policies();
 	void dump_ppcc();
 	void dump_psvt();
 	void dump_itmt();
@@ -334,6 +365,7 @@ public:
 
 	std::vector<std::vector<struct condition>> conditions;
 	std::vector<struct adaptive_target> targets;
+	std::vector<struct adaptive_sub_policy> sub_policies;
 
 	std::vector<struct vsensor> vsensors;
 
@@ -343,6 +375,7 @@ public:
 	void gddv_free(void);
 	int verify_conditions();
 	int evaluate_conditions();
+	int evaluate_sub_policy(struct adaptive_sub_policy& policy);
 	void update_power_slider();
 	int find_agressive_target();
 	struct psvt* find_psvt(const std::string& name);

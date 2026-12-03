@@ -199,6 +199,129 @@ int cthd_gddv::merge_custom(struct custom_condition *custom,
 	return 0;
 }
 
+static std::string to_lower_ascii(const char *s) {
+	std::string out(s);
+
+	for (size_t i = 0; i < out.size(); ++i) {
+		if (out[i] >= 'A' && out[i] <= 'Z')
+			out[i] += 'a' - 'A';
+	}
+	return out;
+}
+
+#define MAX_DYNAMIC_POLICIES	32
+#define AP_POLICY_UUID		"63BE270F-1C11-48FD-A6F7-3AF253FF3E2D"
+
+struct adaptive_sub_policy* cthd_gddv::get_or_create_sub_policy(const char *uuid) {
+	std::string key = to_lower_ascii(uuid);
+
+	for (size_t i = 0; i < sub_policies.size(); ++i) {
+		if (sub_policies[i].uuid == key)
+			return &sub_policies[i];
+	}
+
+	if (sub_policies.size() >= MAX_DYNAMIC_POLICIES) {
+		thd_log_warn("Ignoring sub-policy %s: limit %d reached\n",
+				key.c_str(), MAX_DYNAMIC_POLICIES);
+		return nullptr;
+	}
+
+	struct adaptive_sub_policy sub;
+	sub.uuid = std::move(key);
+	sub_policies.push_back(std::move(sub));
+	return &sub_policies.back();
+}
+
+int cthd_gddv::parse_dynamic_idsp(char *buf, int len) {
+	int offset = 0;
+	std::vector<struct dynamic_idsp_entry> parsed;
+
+	gddv_cur_buf_len = len;
+	if (len < 12 || buf[0] != 4) {
+		thd_log_info("Found malformed dynamic-idsp table, ignoring\n");
+		return 0;
+	}
+
+	try {
+		uint64_t version = get_uint64(buf, &offset);
+		if (version != 1) {
+			thd_log_info("Found unsupported dynamic-idsp version %d, ignoring\n",
+					(int) version);
+			return 0;
+		}
+
+		while (offset < len) {
+			if (dynamic_idsps.size() + parsed.size() >= MAX_DYNAMIC_POLICIES) {
+				thd_log_warn("dynamic-idsp exceeds maximum %d entries\n",
+						MAX_DYNAMIC_POLICIES);
+				break;
+			}
+			struct dynamic_idsp_entry entry;
+			entry.uuid = to_lower_ascii(get_string_obj(buf, &offset));
+			entry.base_uuid = get_string_obj(buf, &offset);
+			entry.name = get_string_obj(buf, &offset);
+			parsed.push_back(std::move(entry));
+		}
+	} catch (const std::exception &e) {
+		thd_log_warn("Ignoring malformed dynamic-idsp table: %s\n", e.what());
+		return 0;
+	}
+
+	for (size_t i = 0; i < parsed.size(); ++i)
+		dynamic_idsps.push_back(std::move(parsed[i]));
+
+	return 0;
+}
+
+void cthd_gddv::finalize_dynamic_policies() {
+	std::vector<struct adaptive_sub_policy> ordered;
+
+	for (size_t i = 0; i < dynamic_idsps.size(); ++i) {
+		const struct dynamic_idsp_entry &entry = dynamic_idsps[i];
+
+		if (thd_strcasecmp_n(entry.base_uuid.c_str(), AP_POLICY_UUID) != 0)
+			continue;
+
+		bool seen = false;
+		for (size_t j = 0; j < ordered.size(); ++j) {
+			if (ordered[j].uuid == entry.uuid) {
+				seen = true;
+				break;
+			}
+		}
+		if (seen)
+			continue;
+
+		for (size_t j = 0; j < sub_policies.size(); ++j) {
+			if (sub_policies[j].uuid != entry.uuid)
+				continue;
+			if (sub_policies[j].conditions.empty()
+					|| sub_policies[j].targets.empty())
+				break;
+			sub_policies[j].name = entry.name;
+			ordered.push_back(std::move(sub_policies[j]));
+			break;
+		}
+	}
+
+	sub_policies = std::move(ordered);
+}
+
+void cthd_gddv::dump_dynamic_policies() {
+	if (sub_policies.empty())
+		return;
+
+	thd_log_info("..dynamic sub-policies begin..\n");
+	for (size_t i = 0; i < sub_policies.size(); ++i) {
+		thd_log_info("sub-policy[%zu]: uuid=%s name=%s conditions=%zu targets=%zu\n",
+				i, sub_policies[i].uuid.c_str(),
+				sub_policies[i].name.c_str(),
+				sub_policies[i].conditions.size(),
+				sub_policies[i].targets.size());
+	}
+	thd_log_info("..dynamic sub-policies end..\n");
+}
+
 int cthd_gddv::merge_appc() {
 	for (int i = 0; i < (int) custom_conditions.size(); i++) {
 		for (int j = 0; j < (int) conditions.size(); j++) {
@@ -206,6 +329,17 @@ int cthd_gddv::merge_appc() {
 				if (custom_conditions[i].condition
 						== conditions[j][k].condition) {
 					merge_custom(&custom_conditions[i], &conditions[j][k]);
+				}
+			}
+		}
+		for (size_t s = 0; s < sub_policies.size(); ++s) {
+			auto &sub_conds = sub_policies[s].conditions;
+			for (size_t j = 0; j < sub_conds.size(); ++j) {
+				for (size_t k = 0; k < sub_conds[j].size(); ++k) {
+					if (custom_conditions[i].condition
+							== sub_conds[j][k].condition) {
+						merge_custom(&custom_conditions[i], &sub_conds[j][k]);
+					}
 				}
 			}
 		}
@@ -248,7 +382,8 @@ int cthd_gddv::parse_appc(char *appc, int len) {
 	return 0;
 }
 
-int cthd_gddv::parse_apat(char *apat, int len) {
+int cthd_gddv::parse_apat_table(char *apat, int len,
+		std::vector<struct adaptive_target> &out) {
 	int offset = 0;
 	gddv_cur_buf_len = len;
 	uint64_t version = get_uint64(apat, &offset);
@@ -267,9 +402,13 @@ int cthd_gddv::parse_apat(char *apat, int len) {
 		target.domain = get_uint64(apat, &offset);
 		target.code = get_string_obj(apat, &offset);
 		target.argument = get_string_obj(apat, &offset);
-		targets.push_back(std::move(target));
+		out.push_back(std::move(target));
 	}
 	return 0;
+}
+
+int cthd_gddv::parse_apat(char *apat, int len) {
+	return parse_apat_table(apat, len, targets);
 }
 
 void cthd_gddv::dump_apat()
@@ -287,7 +426,8 @@ void cthd_gddv::dump_apat()
 
 #define MAX_APCT_COUNT	128	
 
-int cthd_gddv::parse_apct(char *apct, int len) {
+int cthd_gddv::parse_apct_table(char *apct, int len,
+		std::vector<std::vector<struct condition>> &out) {
 	int i;
 	int offset = 0;
 	gddv_cur_buf_len = len;
@@ -344,7 +484,7 @@ int cthd_gddv::parse_apct(char *apct, int len) {
 				}
 				condition_set.push_back(std::move(condition));
 			}
-			conditions.push_back(std::move(condition_set));
+			out.push_back(std::move(condition_set));
 		}
 	} else if (version == 2) {
 		while (offset < len) {
@@ -409,13 +549,17 @@ int cthd_gddv::parse_apct(char *apct, int len) {
 				}
 				condition_set.push_back(std::move(condition));
 			}
-			conditions.push_back(std::move(condition_set));
+			out.push_back(std::move(condition_set));
 		}
 	} else {
 		thd_log_warn("Unsupported APCT version %d\n", (int) version);
 		throw gddv_exception;
 	}
 	return 0;
+}
+
+int cthd_gddv::parse_apct(char *apct, int len) {
+	return parse_apct_table(apct, len, conditions);
 }
 
 static const char * const condition_names[] = {
@@ -1230,8 +1374,43 @@ int cthd_gddv::parse_gddv_key(char *buf, int size, int *end_offset) {
 	} else if (thd_strcmp_n(str, "shared") == 0) {
 		ns = strtok(nullptr, "/");
 		type = strtok(nullptr, "/");
-		if (thd_strcmp_n(ns, "tables") == 0) {
+		if (ns && thd_strcmp_n(ns, "tables") == 0) {
 			point = strtok(nullptr, "/");
+		} else if (ns && thd_strcmp_n(ns, "export") == 0) {
+			point = strtok(nullptr, "/");
+			if (type && !point && thd_strcmp_n(type, "dynamic-idsp") == 0) {
+				parse_dynamic_idsp(val.get(), vallength);
+				return THD_SUCCESS;
+			}
+			if (type && point) {
+				if (thd_strcmp_n(point, "apct") == 0
+						|| thd_strcmp_n(point, "apat") == 0) {
+					struct adaptive_sub_policy *sub = get_or_create_sub_policy(type);
+					if (sub) {
+						try {
+							int ret = 0;
+							if (thd_strcmp_n(point, "apct") == 0)
+								ret = parse_apct_table(val.get(), vallength,
+										sub->conditions);
+							else
+								ret = parse_apat_table(val.get(), vallength,
+										sub->targets);
+							if (ret != 0) {
+								thd_log_warn("Ignoring malformed sub-policy %s/%s\n",
+										sub->uuid.c_str(), point);
+								sub->conditions.clear();
+								sub->targets.clear();
+							}
+						} catch (const std::exception &e) {
+							thd_log_warn("Ignoring malformed sub-policy %s/%s: %s\n",
+									sub->uuid.c_str(), point, e.what());
+							sub->conditions.clear();
+							sub->targets.clear();
+						}
+					}
+				}
+				return THD_SUCCESS;
+			}
 		}
 	}
 	if (name && type && thd_strcmp_n(type, "ppcc") == 0) {
@@ -1743,7 +1922,7 @@ int cthd_gddv::evaluate_os_type_condition(const struct condition& condition) {
         return compare_condition(condition, 3);
 }
 
-int cthd_gddv::evaluate_condition(struct condition& condition) {
+int cthd_gddv::evaluate_condition(struct condition& condition, int current_matched) {
 	int ret = THD_ERROR;
 
 	if (condition.condition == Default)
@@ -1797,7 +1976,7 @@ int cthd_gddv::evaluate_condition(struct condition& condition) {
 		// is periodically checked, because of time component it will fail
 		// first and then match. This will result in switch of target
 		// back and forth, so don't check time for the current target
-		if (condition.target == current_target_matched)
+		if (condition.target == current_matched)
 			return ret;
 
 		if (condition.time) {
@@ -1819,29 +1998,43 @@ int cthd_gddv::evaluate_condition(struct condition& condition) {
 	return ret;
 }
 
-int cthd_gddv::evaluate_condition_set(std::vector<struct condition>& condition_set) {
+int cthd_gddv::evaluate_condition_set(
+		std::vector<struct condition>& condition_set, int current_matched) {
 	for (int i = 0; i < (int) condition_set.size(); i++) {
 		thd_log_debug("evaluate condition.condition at index %d\n", i);
-		if (evaluate_condition(condition_set[i]) != 0)
+		if (evaluate_condition(condition_set[i], current_matched) != 0)
 			return THD_ERROR;
 	}
 	return THD_SUCCESS;
 }
 
-int cthd_gddv::evaluate_conditions() {
+int cthd_gddv::evaluate_conditions_table(
+		std::vector<std::vector<struct condition>>& conds,
+		int& current_matched) {
 	int target = -1;
 
-	for (int i = 0; i < (int) conditions.size(); i++) {
+	for (int i = 0; i < (int) conds.size(); i++) {
+		if (conds[i].empty())
+			continue;
 		thd_log_debug("evaluate condition set %d\n", i);
-		if (evaluate_condition_set(conditions[i]) == THD_SUCCESS) {
-			target = conditions[i][0].target;
+		if (evaluate_condition_set(conds[i], current_matched) == THD_SUCCESS) {
+			target = conds[i][0].target;
 			thd_log_debug("Condition Set matched:%d target:%d\n", i, target);
-			current_target_matched = target;
+			current_matched = target;
 			break;
 		}
 	}
 
 	return target;
+}
+
+int cthd_gddv::evaluate_conditions() {
+	return evaluate_conditions_table(conditions, current_target_matched);
+}
+
+int cthd_gddv::evaluate_sub_policy(struct adaptive_sub_policy& policy) {
+	return evaluate_conditions_table(policy.conditions,
+			policy.current_target_matched);
 }
 
 struct psvt* cthd_gddv::find_psvt(const std::string& name) {
@@ -2382,6 +2575,7 @@ skip_load:
 			return THD_FATAL_ERROR;
 		}
 
+		finalize_dynamic_policies();
 		merge_appc();
 
 		dump_ppcc();
@@ -2389,6 +2583,7 @@ skip_load:
 		dump_itmt();
 		dump_apat();
 		dump_apct();
+		dump_dynamic_policies();
 		dump_idsps();
 		dump_trips();
 		dump_vsct();

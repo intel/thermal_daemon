@@ -36,6 +36,11 @@ namespace {
 		unsigned long long power_limit;
 		int time_window;
 		int enable_status;
+		int pl2_index;
+		unsigned long long pl2_power_limit;
+		int pl2_time_window;
+		bool pl2_limit_modified;
+		bool pl2_window_modified;
 	};
 
 	std::vector<rapl_restore_info> restore_registry;
@@ -72,6 +77,31 @@ namespace {
 				sysfs.write(time_window_path.str(), info.time_window);
 				thd_log_info("  Restored PL1 time window=%d for %s\n",
 					info.time_window, info.sysfs_path.c_str());
+			}
+
+			// Restore PL2 power limit and time window only if modified by thermald
+			if (info.pl2_index >= 0) {
+				if (info.pl2_limit_modified) {
+					std::ostringstream pl2_limit_path;
+					pl2_limit_path << "constraint_" << info.pl2_index << "_power_limit_uw";
+					if (sysfs.exists(pl2_limit_path.str())
+							&& sysfs.write(pl2_limit_path.str(),
+								std::to_string(info.pl2_power_limit)) >= 0) {
+						thd_log_info("  Restored PL2=%llu uW for %s\n",
+							info.pl2_power_limit, info.sysfs_path.c_str());
+					}
+				}
+
+				if (info.pl2_window_modified && info.pl2_time_window >= 0) {
+					std::ostringstream pl2_window_path;
+					pl2_window_path << "constraint_" << info.pl2_index << "_time_window_us";
+					if (sysfs.exists(pl2_window_path.str())
+							&& sysfs.write(pl2_window_path.str(),
+								info.pl2_time_window) >= 0) {
+						thd_log_info("  Restored PL2 time window=%d for %s\n",
+							info.pl2_time_window, info.sysfs_path.c_str());
+					}
+				}
 			}
 
 			// Restore enable status
@@ -126,9 +156,47 @@ void cthd_sysfs_cdev_rapl::register_for_restoration() {
 	info.power_limit = power_limit;
 	info.time_window = time_window;
 	info.enable_status = enable_status;
+	info.pl2_index = -1;
+	info.pl2_power_limit = 0;
+	info.pl2_time_window = -1;
+	info.pl2_limit_modified = false;
+	info.pl2_window_modified = false;
+
+	if (pl2_index >= 0) {
+		std::ostringstream pl2_limit_path;
+		pl2_limit_path << "constraint_" << pl2_index << "_power_limit_uw";
+		unsigned long pl2_limit = 0;
+		if (cdev_sysfs.read(pl2_limit_path.str(), &pl2_limit) > 0) {
+			info.pl2_index = pl2_index;
+			info.pl2_power_limit = pl2_limit;
+
+			std::ostringstream pl2_window_path;
+			pl2_window_path << "constraint_" << pl2_index << "_time_window_us";
+			int pl2_window = 0;
+			if (cdev_sysfs.read(pl2_window_path.str(), &pl2_window) > 0)
+				info.pl2_time_window = pl2_window;
+		}
+	}
 
 	restore_registry.push_back(info);
 
-	thd_log_info("Registered RAPL %s: PL1=%llu uW, window=%d us, enable=%d\n",
-		sysfs_path.c_str(), info.power_limit, info.time_window, info.enable_status);
+	thd_log_info("Registered RAPL %s: PL1=%llu uW, window=%d us, PL2=%llu uW, enable=%d\n",
+		sysfs_path.c_str(), info.power_limit, info.time_window,
+		info.pl2_power_limit, info.enable_status);
+}
+
+void cthd_sysfs_cdev_rapl::mark_pl2_modified(bool limit, bool window) {
+	std::lock_guard<std::mutex> lock(registry_mutex);
+	const std::string sysfs_path = cdev_sysfs.get_base_path();
+
+	for (auto &info : restore_registry) {
+		if (info.sysfs_path == sysfs_path
+				&& info.constraint_index == constraint_index) {
+			if (limit)
+				info.pl2_limit_modified = true;
+			if (window)
+				info.pl2_window_modified = true;
+			return;
+		}
+	}
 }
