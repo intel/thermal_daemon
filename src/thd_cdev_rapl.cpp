@@ -479,22 +479,33 @@ int cthd_sysfs_cdev_rapl::update() {
 			return THD_SUCCESS;
 		}
 
+		int base_pwr = phy_max;
+
 		constraint_phy_max = rapl_read_pl1();
 
-		// If the constraint_0_max_power_uw < constraint_0_power_limit_uw
-		// Use constraint_0_power_limit_uw as the phy_max and min_state
-		if (constraint_phy_max > phy_max) {
+		// If constraint_0_power_limit_uw exceeds constraint_0_max_power_uw,
+		// keep constraint_0_power_limit_uw as the unthrottled ceiling
+		// (phy_max / min_state), but base the throttling floor and step on
+		// hardware TDP when available and start throttling from live power.
+		if (constraint_phy_max > phy_max
+				&& constraint_phy_max <= rapl_max_sane_phy_max) {
 			thd_log_info(
 					"Default constraint power limit is more than max power %d:%d\n",
 					constraint_phy_max, phy_max);
 			phy_max = constraint_phy_max;
+			if (!base_pwr) {
+				base_pwr = phy_max;
+			} else if (!cdev_sysfs.read("name", domain_name)
+					&& domain_name == "package-0") {
+				dynamic_phy_max_enable = true;
+			}
 		}
 		thd_log_info("powercap RAPL max power limit range %d\n", phy_max);
 
-		set_inc_dec_value(-phy_max * (float) rapl_power_dec_percent / 100);
+		set_inc_dec_value(-(long long) base_pwr * rapl_power_dec_percent / 100);
 		min_state = phy_max;
-		max_state = min_state
-				- (float) min_state * rapl_low_limit_percent / 100;
+		max_state = base_pwr
+				- (long long) base_pwr * rapl_low_limit_percent / 100;
 	}
 
 	power_on_constraint_0_time_window = rapl_read_time_window();
