@@ -113,7 +113,9 @@ int cthd_sysfs_cdev_rapl::get_curr_state(bool read_again) {
 		thd_engine->rapl_power_meter.rapl_start_measure_power();
 		power = thd_engine->rapl_power_meter.rapl_action_get_power(PACKAGE);
 		pl1 = rapl_read_pl1();
-		if (pl1 != THD_ERROR && pl1 < power)
+		if (power <= 0)
+			return pl1 > 0 ? pl1 : curr_state;
+		if (pl1 > 0 && pl1 < power)
 			return pl1;
 		return power;
 	}
