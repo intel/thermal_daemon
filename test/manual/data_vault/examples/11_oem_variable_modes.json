@@ -1,0 +1,346 @@
+{
+ "format": "thermald-dtt-vault/1",
+ "comment": "Modes selected by an OEM variable from the OEM condition range: condition 0x1004 is odvp10 (0x1000 is odvp6). odvp10 1 'quiet', 2 'balanced', 3-4 'performance', which on battery is 'performance_battery'; otherwise 'default'. Try it with thermald_vault.py set-oem 10 <value>.",
+ "items": [
+  {
+   "key": "/participants/TCPU.D0/ppcc",
+   "value_type": 7,
+   "ppcc": {
+    "revision": 2,
+    "limits": [
+     {
+      "index": 0,
+      "pl_min": 10000,
+      "pl_max": 28000,
+      "time_window_min": 28000,
+      "time_window_max": 32000,
+      "step": 500
+     },
+     {
+      "index": 1,
+      "pl_min": 15000,
+      "pl_max": 64000,
+      "time_window_min": 0,
+      "time_window_max": 0,
+      "step": 500
+     }
+    ]
+   }
+  },
+  {
+   "key": "/participants/IETM.D0/psvt",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 95,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MIN",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     },
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.PC00.TCPU",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 100,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MIN",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/tables/psvt/quiet",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 40,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MAX",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/tables/psvt/balanced",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 44,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MAX",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/tables/psvt/performance",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 47,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MAX",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/export/apct",
+   "value_type": 7,
+   "apct": {
+    "version": 2,
+    "sets": [
+     {
+      "target": 1,
+      "conditions": [
+       {
+        "condition": 4100,
+        "device": "\\_SB_.IETM",
+        "domain": 14,
+        "comparison": "EQUAL",
+        "argument": 1
+       }
+      ]
+     },
+     {
+      "target": 2,
+      "conditions": [
+       {
+        "condition": 4100,
+        "device": "\\_SB_.IETM",
+        "domain": 14,
+        "comparison": "EQUAL",
+        "argument": 2
+       }
+      ]
+     },
+     {
+      "target": 4,
+      "conditions": [
+       {
+        "condition": 4100,
+        "device": "\\_SB_.IETM",
+        "domain": 14,
+        "comparison": "GREATER_OR_EQUAL",
+        "argument": 3,
+        "operation": "AND"
+       },
+       {
+        "condition": 4100,
+        "device": "\\_SB_.IETM",
+        "domain": 14,
+        "comparison": "LESSER_OR_EQUAL",
+        "argument": 4,
+        "operation": "AND"
+       },
+       {
+        "condition": "Power_source",
+        "device": "\\_SB_.IETM",
+        "domain": 14,
+        "comparison": "EQUAL",
+        "argument": 1
+       }
+      ]
+     },
+     {
+      "target": 3,
+      "conditions": [
+       {
+        "condition": 4100,
+        "device": "\\_SB_.IETM",
+        "domain": 14,
+        "comparison": "GREATER_OR_EQUAL",
+        "argument": 3,
+        "operation": "AND"
+       },
+       {
+        "condition": 4100,
+        "device": "\\_SB_.IETM",
+        "domain": 14,
+        "comparison": "LESSER_OR_EQUAL",
+        "argument": 4
+       }
+      ]
+     },
+     {
+      "target": 5,
+      "conditions": [
+       {
+        "condition": "Default",
+        "device": "1",
+        "domain": 1,
+        "comparison": "EQUAL",
+        "argument": 1
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/export/apat",
+   "value_type": 7,
+   "apat": {
+    "version": 2,
+    "entries": [
+     {
+      "target_id": 1,
+      "name": "quiet",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "PSVT",
+      "argument": "quiet"
+     },
+     {
+      "target_id": 1,
+      "name": "quiet",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "12000"
+     },
+     {
+      "target_id": 1,
+      "name": "quiet",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MIN",
+      "argument": "10000"
+     },
+     {
+      "target_id": 2,
+      "name": "balanced",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "PSVT",
+      "argument": "balanced"
+     },
+     {
+      "target_id": 2,
+      "name": "balanced",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "20000"
+     },
+     {
+      "target_id": 2,
+      "name": "balanced",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MIN",
+      "argument": "12000"
+     },
+     {
+      "target_id": 3,
+      "name": "performance",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "PSVT",
+      "argument": "performance"
+     },
+     {
+      "target_id": 3,
+      "name": "performance",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "28000"
+     },
+     {
+      "target_id": 3,
+      "name": "performance",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MIN",
+      "argument": "15000"
+     },
+     {
+      "target_id": 4,
+      "name": "performance_battery",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "PSVT",
+      "argument": "performance"
+     },
+     {
+      "target_id": 4,
+      "name": "performance_battery",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "20000"
+     },
+     {
+      "target_id": 4,
+      "name": "performance_battery",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MIN",
+      "argument": "12000"
+     },
+     {
+      "target_id": 5,
+      "name": "default",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "PSVT",
+      "argument": "IETM.D0"
+     },
+     {
+      "target_id": 5,
+      "name": "default",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "20000"
+     }
+    ]
+   }
+  }
+ ]
+}

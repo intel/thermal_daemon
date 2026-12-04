@@ -317,6 +317,14 @@ class Guest:
                                      "/org/freedesktop/thermald")
         obj.Reinit(dbus_interface="org.freedesktop.thermald")
 
+    def thermald_call(self, method, *args):
+        """Call a method of thermald's D-Bus interface (needs "dbus": True,
+        --dbus-enable and DbusControl in thermald-features.xml)."""
+        obj = self._bus().get_object("org.freedesktop.thermald",
+                                     "/org/freedesktop/thermald")
+        return getattr(obj, method)(*args,
+                                    dbus_interface="org.freedesktop.thermald")
+
     def acpi_eval(self, method):
         """Evaluate an ACPI method of the test SSDT, e.g. "\\_SB.IETM.KALV"."""
         write(TEST_SYSFS + "/acpi_eval", method)

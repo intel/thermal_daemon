@@ -1,0 +1,141 @@
+{
+ "format": "thermald-dtt-vault/1",
+ "comment": "An ITMT version 3 table (IDSP lists the ITMT3 UUID), as newer vaults have.",
+ "items": [
+  {
+   "key": "/participants/TCPU.D0/ppcc",
+   "value_type": 7,
+   "ppcc": {
+    "revision": 2,
+    "limits": [
+     {
+      "index": 0,
+      "pl_min": 10000,
+      "pl_max": 28000,
+      "time_window_min": 28000,
+      "time_window_max": 32000,
+      "step": 500
+     },
+     {
+      "index": 1,
+      "pl_min": 15000,
+      "pl_max": 64000,
+      "time_window_min": 0,
+      "time_window_max": 0,
+      "step": 500
+     }
+    ]
+   }
+  },
+  {
+   "key": "/participants/IETM.D0/psvt",
+   "value_type": 7,
+   "psvt": {
+    "version": 2,
+    "entries": [
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.IETM.SEN1",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 95,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MIN",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     },
+     {
+      "source": "\\_SB_.PC00.TCPU",
+      "target": "\\_SB_.PC00.TCPU",
+      "priority": 1,
+      "sample_period": 100,
+      "temperature_c": 100,
+      "domain": 9,
+      "control_knob": 65536,
+      "limit": "MIN",
+      "step_size": 250,
+      "limit_coeff": 10,
+      "unlimit_coeff": 20
+     }
+    ]
+   }
+  },
+  {
+   "key": "/participants/IETM.D0/idsp",
+   "value_type": 7,
+   "idsp": [
+    "63BE270F-1C11-48FD-A6F7-3AF253FF3E2D",
+    "4215267F-F429-4776-9D84-D6C5992848A4"
+   ]
+  },
+  {
+   "key": "/shared/tables/itmt3/default",
+   "value_type": 7,
+   "itmt3": {
+    "revision": 3,
+    "entries": [
+     {
+      "target": "\\_SB_.IETM.SEN1",
+      "trip_c": 45,
+      "pl1_min": "12000",
+      "pl1_max": "MAX"
+     },
+     {
+      "target": "\\_SB_.IETM.SEN3",
+      "trip_c": 90,
+      "pl1_min": "10000",
+      "pl1_max": "MAX"
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/export/apct",
+   "value_type": 7,
+   "apct": {
+    "version": 2,
+    "sets": [
+     {
+      "target": 1,
+      "conditions": [
+       {
+        "condition": "Default",
+        "device": "1",
+        "domain": 1,
+        "comparison": "EQUAL",
+        "argument": 1
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "key": "/shared/export/apat",
+   "value_type": 7,
+   "apat": {
+    "version": 2,
+    "entries": [
+     {
+      "target_id": 1,
+      "name": "default",
+      "participant": "\\_SB_.IETM",
+      "domain": 14,
+      "code": "ITMT",
+      "argument": "default"
+     },
+     {
+      "target_id": 1,
+      "name": "default",
+      "participant": "\\_SB_.PC00.TCPU",
+      "domain": 9,
+      "code": "PL1MAX",
+      "argument": "28000"
+     }
+    ]
+   }
+  }
+ ]
+}

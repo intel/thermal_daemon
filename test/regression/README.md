@@ -136,6 +136,7 @@ it passes, so the marker is removed together with the fix.
 | Condition tables | `conditions_power_lid_tablet`, `conditions_oem_slider_temp`, `conditions_unsupported_fallback` |
 | Temperature limits, restore | `psvt_throttle_restore`, `reinit_while_throttled` |
 | Several zones, one cooling device | `multizone_shared_cdev` |
+| Data vault from /lib/firmware (test/manual/data_vault) | `vault_file_override`, `vault_file_examples`, `oem_condition_dbus` (OEM conditions simulated through D-Bus) |
 | Default engine, no data vault or XML | `default_engine_cpu_zone`, `default_engine_some_cdevs`, `default_engine_cdev_order` |
 | Cooling devices from thermal-conf.xml | `xml_cooling_devices` (intel_pstate, cpufreq, powerclamp, LCD, generic sysfs), `xml_pl1_staircase` (RAPL) |
 | Wall clock steps | `clock_step_cdev_debounce`, `clock_step_sampling_period`, `clock_step_adaptive_conditions`, `clock_step_condition_time` |
