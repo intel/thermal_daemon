@@ -67,6 +67,7 @@ public:
 	int read(const std::string &path, std::string &buf);
 	int read(const std::string &path, int *ptr_val);
 	int read(const std::string &path, unsigned long *ptr_val);
+	int read(const std::string &path, unsigned long long *ptr_val);
 	int read(const std::string &path, unsigned int position, char *buf,
 			int len);
 
