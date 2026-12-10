@@ -139,7 +139,7 @@ void cthd_sysfs_cdev_rapl::register_for_restoration() {
 	std::ostringstream power_limit_path;
 	power_limit_path << "constraint_" << constraint_index << "_power_limit_uw";
 
-	unsigned long power_limit = 0;
+	unsigned long long power_limit = 0;
 	const int read_power_ret = cdev_sysfs.read(power_limit_path.str(), &power_limit);
 	const int time_window = rapl_read_time_window();
 	const int enable_status = rapl_read_enable_status();
@@ -165,7 +165,7 @@ void cthd_sysfs_cdev_rapl::register_for_restoration() {
 	if (pl2_index >= 0) {
 		std::ostringstream pl2_limit_path;
 		pl2_limit_path << "constraint_" << pl2_index << "_power_limit_uw";
-		unsigned long pl2_limit = 0;
+		unsigned long long pl2_limit = 0;
 		if (cdev_sysfs.read(pl2_limit_path.str(), &pl2_limit) > 0) {
 			info.pl2_index = pl2_index;
 			info.pl2_power_limit = pl2_limit;
