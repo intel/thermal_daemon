@@ -35,7 +35,7 @@ LDLIBS := $(shell pkg-config --libs $(PKGS)) -lm -ldl
 
 OBJS := $(patsubst %,$(BUILD)/%.o,$(SRCS))
 
-all: $(BUILD)/gddv_dump $(BUILD)/pid_clock $(BUILD)/pid_device $(BUILD)/rapl_meter $(BUILD)/pid_product
+all: $(BUILD)/gddv_dump $(BUILD)/pid_clock $(BUILD)/pid_device $(BUILD)/rapl_meter $(BUILD)/pid_product $(BUILD)/rapl_cdev
 
 $(BUILD)/rapl_meter: $(BUILD)/rapl_meter.o $(BUILD)/main_stubs.o $(OBJS)
 	$(CXX) $(SANITIZE) $^ $(LDLIBS) -Wl,--wrap=time,--wrap=clock_gettime \
@@ -44,6 +44,17 @@ $(BUILD)/rapl_meter: $(BUILD)/rapl_meter.o $(BUILD)/main_stubs.o $(OBJS)
 		-o $@
 
 $(BUILD)/rapl_meter.o: rapl_meter.cpp $(BUILD)/.flags
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SANITIZE) -c $< -o $@
+
+$(BUILD)/rapl_cdev: $(BUILD)/rapl_cdev.o $(BUILD)/main_stubs.o $(OBJS)
+	$(CXX) $(SANITIZE) $^ $(LDLIBS) \
+		-Wl,--wrap=_ZN7csys_fs5writeERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEES7_ \
+		-Wl,--wrap=_ZN7csys_fs5writeERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEj \
+		-Wl,--wrap=_ZN7csys_fs6existsERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE \
+		-Wl,--wrap=_ZN21cthd_rapl_power_meter21rapl_action_get_powerE11domain_type \
+		-o $@
+
+$(BUILD)/rapl_cdev.o: rapl_cdev.cpp $(BUILD)/.flags
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SANITIZE) -c $< -o $@
 
 $(BUILD)/pid_device: $(BUILD)/pid_device.cpp.o $(BUILD)/main_stubs.o $(OBJS)

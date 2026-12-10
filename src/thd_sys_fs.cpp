@@ -206,6 +206,44 @@ int csys_fs::read(const std::string &path, unsigned long *ptr_val) {
 	return ret;
 }
 
+int csys_fs::read(const std::string &path, unsigned long long *ptr_val) {
+	if (!ptr_val)
+		return -EINVAL;
+
+	std::string p = base_path + path;
+	char str[64];
+
+	int fd = get_cached_fd(p);
+	if (fd < 0) {
+		int err = -errno;
+		thd_log_info("sysfs read failed %s\n", p.c_str());
+		return err;
+	}
+	int ret = ::pread(fd, str, sizeof(str) - 1, 0);
+	if (ret < 0) {
+		int err = -errno;
+		thd_log_info("sysfs read failed %s\n", p.c_str());
+		return err;
+	}
+	if (ret == 0) {
+		thd_log_error("sysfs parse failed for path: %s\n", p.c_str());
+		return -EINVAL;
+	}
+	if (ret >= static_cast<int>(sizeof(str) - 1)) {
+		thd_log_error("sysfs value too long for path: %s\n", p.c_str());
+		return -EINVAL;
+	}
+	str[ret] = '\0';
+
+	if (parse_ullong_value(std::string(str, static_cast<size_t>(ret)),
+			ptr_val, 0, ULLONG_MAX) != 0) {
+		thd_log_error("sysfs parse failed for path: %s\n", p.c_str());
+		return -EINVAL;
+	}
+
+	return ret;
+}
+
 int csys_fs::read(const std::string &path, std::string &buf) {
 	std::string p = base_path + path;
 	int ret = 0;

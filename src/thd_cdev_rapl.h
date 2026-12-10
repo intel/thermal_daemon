@@ -48,7 +48,7 @@ protected:
 	int pl1_valid;
 	bool bios_locked;
 	bool constrained;
-	int power_on_constraint_0_pwr;
+	unsigned long long power_on_constraint_0_pwr;
 	int power_on_constraint_0_time_window;
 	int power_on_enable_status;
 	std::string device_name;
@@ -56,11 +56,11 @@ protected:
 
 private:
 	int rapl_sysfs_valid();
-	int rapl_read_pl1();
-	int rapl_read_pl1_max();
-	int rapl_update_pl1(int pl1);
-	int rapl_read_pl2();
-	int rapl_update_pl2(int pl2);
+	long long rapl_read_pl1();
+	long long rapl_read_pl1_max();
+	int rapl_update_pl1(unsigned long long pl1);
+	long long rapl_read_pl2();
+	int rapl_update_pl2(unsigned long long pl2);
 	int rapl_read_time_window();
 	int rapl_update_time_window(int time_window);
 	int rapl_update_pl2_time_window(int time_window);
