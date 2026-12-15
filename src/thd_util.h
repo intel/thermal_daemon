@@ -50,6 +50,11 @@ bool is_valid_finite_value(double value, double min_val, double max_val);
 
 int open_validated_xml_file(const std::string &filename, bool require_root_owner = true);
 
+// systemd-like lookup of a configuration file: the first of TDRUNDIR,
+// TDCONFDIR, TDLOCALDATADIR and TDDATADIR (highest to lowest priority)
+// that contains name. Returns the full path, or an empty string.
+std::string thd_find_config_file(const std::string &name);
+
 // Seconds for intervals, on the boot time clock: a wall clock step can't
 // stretch or cut them, and time suspended counts. Never 0 after a good
 // read, so 0 can mean "not yet"; 0 if it fails.

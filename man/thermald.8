@@ -62,7 +62,10 @@ selection picks one of the file in the following order:
 
 - /var/run/thermald/thermal-conf.xml.auto
 
-- /etc/thermald/thermal-conf.xml
+- the first thermal-conf.xml found in /var/run/thermald, /etc/thermald,
+/usr/local/share/thermald and /usr/share/thermald, in this order. The
+packaged default is installed in /usr/share/thermald; a copy in
+/etc/thermald overrides it.
 
 (*Assuming configure prefix=/ is used during build.)
 
@@ -119,8 +122,8 @@ up with lower power limits.
 Use DPTF adaptive tables when present. This will ignore thermald config via
 xml files. The trips of an ITMT table are controlled by a PID controller,
 which settles the power limit near the trip temperature, when
-/etc/thermald/itmt-pid.xml is present (it is installed by default). The file
-holds the PID gains and explains each setting; with Enable set to 0 there,
+itmt-pid.xml is present (it is installed by default in
+/usr/share/thermald). The file holds the PID gains and explains each setting; with Enable set to 0 there,
 or without the file, the default controller is used.
 BackstopOffset (0 to 5000 millicelsius, default 1000) sets how far above
 the trip the doubling cuts start. Zero disables them. AllowRaiseAboveSetPoint
@@ -131,14 +134,20 @@ package draws clearly less (5 % of the limit, at least 0.5 W); the cut then
 starts from the drawn power.
 The default starts from the state the cooling device reports, which for RAPL
 can be the measured package power.
-/etc/thermald/itmt-pid-<product name>.xml, when present, is used instead
+itmt-pid-<product name>.xml, when present, is used instead
 for the system whose DMI product name it carries, with spaces replaced by
 "-": for example itmt-pid-Dell-Pro-5-14-P514260.xml for the product name
 "Dell Pro 5 14 P514260". Before that,
-/etc/thermald/itmt-pid-<product name>-<product SKU>.xml is looked for, the
+itmt-pid-<product name>-<product SKU>.xml is looked for, the
 SKU (/sys/class/dmi/id/product_sku) written the same way, e.g.
 itmt-pid-Dell-Pro-5-14-P514260-0E1C.xml. If the file found can't be used,
 the PID is off.
+These files, like itmt-pid.xml, are searched for in /var/run/thermald,
+/etc/thermald, /usr/local/share/thermald and /usr/share/thermald, in this
+order. Each file name is looked up on its own: a product file in a directory
+of lower priority is used even if a generic itmt-pid.xml (for example with
+Enable 0) is in a directory of higher priority. To override a product file,
+put a file with the same name in /etc/thermald.
 .TP
 .B \-\-test-mode
 Force use adaptive mode and exit if not supported, instead of restarting in

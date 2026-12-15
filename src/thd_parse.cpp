@@ -88,7 +88,10 @@ cthd_parse::cthd_parse() :
 #ifdef ANDROID
 	filename = name_run + "/" + "thermal-conf.xml";
 #else
-	filename = name_conf + "/" + "thermal-conf.xml";
+	/* First of TDRUNDIR, /etc, /usr/local/share, /usr/share; else the /etc path */
+	filename = thd_find_config_file("thermal-conf.xml");
+	if (filename.empty())
+		filename = name_conf + "/" + "thermal-conf.xml";
 #endif
 	filename_auto = name_run + "/" + "thermal-conf.xml.auto";
 	filename_auto_conf = name_conf + "/" + "thermal-conf.xml.auto";

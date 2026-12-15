@@ -37,16 +37,13 @@ tdconfig_DATA = \
 	thermal-cpu-cdev-order.xml \
 	thermald-features.xml
 
-# thermal-conf.xml ships example/default platform policy rules (including
-# the Qualcomm Glymur block), itmt-pid.xml the documented default ITMT PID
-# gains. Install them only if they don't already exist, so make install
-# never clobbers an admin's customized config.
-install-data-hook:
-	$(MKDIR_P) $(DESTDIR)$(tdconfigdir)
-	test -f $(DESTDIR)$(tdconfigdir)/thermal-conf.xml || \
-		$(INSTALL_DATA) $(srcdir)/thermal-conf.xml $(DESTDIR)$(tdconfigdir)/thermal-conf.xml
-	test -f $(DESTDIR)$(tdconfigdir)/itmt-pid.xml || \
-		$(INSTALL_DATA) $(srcdir)/itmt-pid.xml $(DESTDIR)$(tdconfigdir)/itmt-pid.xml
+# Packaged defaults live in $(datadir)/thermald, the lowest priority of the
+# lookup order /run/thermald, /etc/thermald, /usr/local/share/thermald,
+# /usr/share/thermald. Admins override them from /etc/thermald or /run/thermald.
+tddefaultsdir = $(tddatadir)
+tddefaults_DATA = \
+	thermal-conf.xml \
+	itmt-pid.xml
 
 EXTRA_DIST = \
 	thermald.service.in \

@@ -39,6 +39,8 @@ AC_SUBST(DBUS_SYS_DIR)
 # paths
 AC_SUBST(tdbinary, "$sbindir/$PACKAGE", [Binary executable])
 AC_SUBST(tdconfdir, "$sysconfdir/$PACKAGE", [Configuration directory])
+AC_SUBST(tddatadir, "$datadir/$PACKAGE", [Packaged default configuration directory])
+AC_SUBST(tdlocaldatadir, "/usr/local/share/$PACKAGE", [Local default configuration directory])
 AC_SUBST(tdrundir, "$localstatedir/run/$PACKAGE", [Runtime state directory])
 
 PKG_PROG_PKG_CONFIG
