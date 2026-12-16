@@ -122,15 +122,25 @@ table describes: the limit is interpolated between a sensor's entries and
 moves by step size * limit/unlimit coefficient per sampling period.
   - ITMT trips are controlled by a PID that settles the power limit near
 the trip temperature, with gains scaled to the PL1 range. It is configured
-in /etc/thermald/itmt-pid.xml, installed with Enable 1; with Enable 0 or
+in itmt-pid.xml (searched like thermal-conf.xml), installed with Enable 1; with Enable 0 or
 without the file the previous controller is used.
   - A power limit in force is kept over a change of the adaptive target
 while its trip is still exceeded, instead of resetting PL1 to its maximum.
   - Keep PL1 at the PL1MAX ceiling when not throttling.
 
+- Configuration lookup: thermal-conf.xml and itmt-pid*.xml are read from the
+first of /var/run/thermald, /etc/thermald, /usr/local/share/thermald and
+/usr/share/thermald that has them. The packaged thermal-conf.xml and
+itmt-pid.xml are now installed in /usr/share/thermald ($(datadir)/thermald),
+not copied to /etc/thermald. Note for packagers: a package that ships
+/etc/thermald/thermal-conf.xml or /etc/thermald/itmt-pid.xml should stop doing
+so and ship the files in /usr/share/thermald. A copy already in /etc/thermald
+still takes precedence, so upgrades keep working, but it hides newer packaged
+defaults; remove it to use the packaged one.
+
 - New platforms: SoC power-limit based thermal control for Qualcomm Glymur,
 Kalambo and Mahua. thermal-conf.xml with these rules is installed by default
-(an existing one is kept). OpenRC service script.
+in /usr/share/thermald (overridden by one in /etc/thermald). OpenRC service script.
 
 - Adaptive mode: answer the firmware's keep-alive requests (IMOK); handle
 NotifyPlatform targets; support more than one GDDV virtual sensor, with

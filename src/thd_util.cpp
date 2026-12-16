@@ -24,6 +24,7 @@
 
 #include "thd_util.h"
 #include "thermald.h"
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cerrno>
@@ -208,4 +209,31 @@ time_t thd_interval_sec() {
 
 	/* The clock is 0 in the first second after boot */
 	return ts.tv_sec + 1;
+}
+
+#ifndef TDRUNDIR
+#define TDRUNDIR "/run/thermald"
+#endif
+#ifndef TDCONFDIR
+#define TDCONFDIR "/etc/thermald"
+#endif
+#ifndef TDLOCALDATADIR
+#define TDLOCALDATADIR "/usr/local/share/thermald"
+#endif
+#ifndef TDDATADIR
+#define TDDATADIR "/usr/share/thermald"
+#endif
+
+std::string thd_find_config_file(const std::string &name) {
+	static constexpr std::array<const char *, 4> dirs = { TDRUNDIR, TDCONFDIR,
+			TDLOCALDATADIR, TDDATADIR };
+
+	for (const char *dir : dirs) {
+		std::string path = std::string(dir) + "/" + name;
+
+		if (!access(path.c_str(), F_OK))
+			return path;
+	}
+
+	return "";
 }

@@ -18,6 +18,8 @@ AM_CXXFLAGS = \
 	$(EVDEV_CFLAGS) \
 	-DTDRUNDIR=\"$(tdrundir)\" \
 	-DTDCONFDIR=\"$(tdconfdir)\" \
+	-DTDLOCALDATADIR=\"$(tdlocaldatadir)\" \
+	-DTDDATADIR=\"$(tddatadir)\" \
 	$(CXXFLAGS) \
 	-I src
 
