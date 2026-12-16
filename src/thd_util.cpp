@@ -111,6 +111,57 @@ int parse_int_value(const std::string &str, int *result, int min_val, int max_va
 	return 0;
 }
 
+// Safe unsigned long long parsing with validation
+int parse_ullong_value(const std::string &str, unsigned long long *result,
+		unsigned long long min_val, unsigned long long max_val) {
+	if (str.empty() || !result) {
+		return -1;
+	}
+
+	if (str.find('\0') != std::string::npos) {
+		thd_log_warn("Invalid unsigned long long value with embedded NUL\n");
+		return -1;
+	}
+
+	const char *p = str.c_str();
+	while (*p != '\0' && std::isspace(static_cast<unsigned char>(*p))) {
+		p++;
+	}
+	if (*p == '\0' || *p == '-') {
+		thd_log_warn("Invalid unsigned long long value: '%s'\n", str.c_str());
+		return -1;
+	}
+
+	char *endptr = nullptr;
+	errno = 0;
+	unsigned long long val = std::strtoull(p, &endptr, 10);
+
+	// Check for conversion errors
+	if (errno == ERANGE || endptr == p) {
+		thd_log_warn("Invalid unsigned long long value: '%s'\n", str.c_str());
+		return -1;
+	}
+
+	// Allow trailing whitespace but not other garbage
+	while (*endptr != '\0' && std::isspace(static_cast<unsigned char>(*endptr))) {
+		endptr++;
+	}
+	if (*endptr != '\0') {
+		thd_log_warn("Invalid unsigned long long format: '%s'\n", str.c_str());
+		return -1;
+	}
+
+	// Check range
+	if (val < min_val || val > max_val) {
+		thd_log_warn("Unsigned long long value %llu out of range [%llu, %llu]: '%s'\n",
+				val, min_val, max_val, str.c_str());
+		return -1;
+	}
+
+	*result = val;
+	return 0;
+}
+
 // Safe double parsing with validation
 int parse_double_value(const std::string &str, double *result, double min_val, double max_val) {
 	if (str.empty() || !result) {
