@@ -137,6 +137,7 @@ private:
 	void process_terminate();
 	void check_for_rt_kernel();
 	bool check_thinkpad_dytc();
+	bool check_unsupported_dmi();
 	void handle_keep_alive_event();
 
 public:

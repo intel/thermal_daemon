@@ -35,6 +35,7 @@
 #include <errno.h>
 #include <sys/types.h>
 #include <sys/utsname.h>
+#include <fstream>
 #include <locale>
 #include <memory>
 #include <mutex>
@@ -108,6 +109,32 @@ bool cthd_engine::check_thinkpad_dytc() {
 	return true;
 }
 
+bool cthd_engine::check_unsupported_dmi() {
+	if (ignore_platform_check)
+		return false;
+
+	std::string vendor, product;
+	std::ifstream vendor_f("/sys/class/dmi/id/sys_vendor");
+	std::ifstream product_f("/sys/class/dmi/id/product_name");
+
+	if (!std::getline(vendor_f, vendor) || !std::getline(product_f, product))
+		return false;
+
+	if (vendor == "Apple Inc." &&
+	    (product == "MacBook8,1" || product == "MacBook9,1" || product == "MacBook10,1")) {
+		thd_log_warn("Unsupported Apple platform [%s]: Thermald can't run on this platform; stopping\n",
+				product.c_str());
+#ifdef GLIB_SUPPORT
+		thd_request_shutdown();
+#else
+		kill(getpid(), SIGTERM);
+#endif
+		return true;
+	}
+
+	return false;
+}
+
 int cthd_engine::write_int3400_imok(unsigned int value, const char *caller) {
 	csys_fs sysfs("");
 
@@ -162,7 +189,7 @@ void cthd_engine::thd_engine_thread() {
 	int poll_timeout_sec = poll_timeout_msec / 1000;
 
 	thd_log_info("thd_engine_thread begin\n");
-	if (check_thinkpad_dytc())
+	if (check_thinkpad_dytc() || check_unsupported_dmi())
 		return;
 
 	for (;;) {
