@@ -619,6 +619,24 @@ void cthd_trip_point::step_control(trip_pt_cdev_t &c, unsigned int read_temp) {
 					c.step_last_ms = monotonic_ms();
 			}
 
+			/*
+			 * A load held at the PL1 in force reads a little below it.
+			 * Start from that PL1 unless the power is clearly below it:
+			 * by 5 % of the limit, at least 0.5 W, as the ITMT PID does.
+			 * Else a second trip reaching its point while another one
+			 * holds PL1 cuts PL1 by the measurement noise.
+			 */
+			long long applied = cdev->get_curr_state();
+
+			if (power > 0 && applied > 0 && power < applied) {
+				long long margin = applied / 20;
+
+				if (margin < 500000)
+					margin = 500000;
+				if (applied - power <= margin)
+					power = applied;
+			}
+
 			thd_log_debug("step zone:%d trip:%d reached %d, power:%lld\n",
 					zone_id, index, p.temp, power);
 			if (power > point_limit) {
