@@ -23,6 +23,7 @@
  */
 #include "thd_cdev_rapl.h"
 #include "thd_engine.h"
+#include <climits>
 
 /* This uses Intel RAPL driver to cool the system. RAPL driver show
  * mas thermal spec power in max_state. Each state can compensate
@@ -344,6 +345,15 @@ void cthd_sysfs_cdev_rapl::set_tcc(int tcc) {
 
 void cthd_sysfs_cdev_rapl::set_adaptive_target(struct adaptive_target &target) {
 	int argument = std::stoi(target.argument, nullptr);
+
+	/* Power limits, steps and time windows are scaled by 1000 below */
+	if (target.code != "TccOffset"
+			&& (argument < 0 || argument > INT_MAX / 1000)) {
+		thd_log_warn("Invalid value for target %s: %d, ignored\n",
+				target.code.c_str(), argument);
+		return;
+	}
+
 	if (target.code == "PL1MAX") {
 		int pl1_rapl;
 

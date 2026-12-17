@@ -658,7 +658,7 @@ or run its data vault in the VM suite (`test/run_all.sh --vault-dir`).
 | --- | --- |
 | `/etc/thermald/thermal-conf.xml.auto` | preferred; user-editable copy of a generated config |
 | `/var/run/thermald/thermal-conf.xml.auto` | generated at startup from the ACPI thermal relationship table |
-| `/etc/thermald/thermal-conf.xml` | hand-written config |
+| `thermal-conf.xml`, `itmt-pid*.xml` | first found of `/var/run/thermald` (`TDRUNDIR`), `/etc/thermald`, `/usr/local/share/thermald`, `/usr/share/thermald`; the packaged defaults are installed in `/usr/share/thermald` |
 | `/etc/thermald/thermald-features.xml` | feature kill switches, see below |
 | `/etc/thermald/thermal-cpu-cdev-order.xml` | override the default CPU cooling device order |
 | `/var/run/thermald/thd_preference.conf` | persisted user preference |
@@ -671,7 +671,9 @@ Search order is in `cthd_parse::parser_init()`
 ([src/thd_parse.cpp](src/thd_parse.cpp)): `--config-file` wins; otherwise
 `/etc/thermald/thermal-conf.xml.auto`, else generate
 `/var/run/thermald/thermal-conf.xml.auto` from ACPI, else
-`/etc/thermald/thermal-conf.xml`. Config files are opened through
+the first `thermal-conf.xml` found by `thd_find_config_file()`
+([src/thd_util.cpp](src/thd_util.cpp)), in the order `/var/run/thermald`,
+`/etc/thermald`, `/usr/local/share/thermald`, `/usr/share/thermald`. Config files are opened through
 `open_validated_xml_file()` — symlinks are refused, and a DTD in the document is
 rejected.
 

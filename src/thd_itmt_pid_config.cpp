@@ -72,7 +72,6 @@ static std::string read_dmi(const char *name) {
 }
 
 void cthd_itmt_pid_config::load() {
-	std::string dir = TDCONFDIR;
 	std::string product = read_dmi("product_name");
 	std::vector<std::string> files;
 
@@ -85,18 +84,23 @@ void cthd_itmt_pid_config::load() {
 		std::string sku = read_dmi("product_sku");
 
 		if (!sku.empty())
-			files.push_back(dir + "/itmt-pid-" + product + "-" + sku + ".xml");
-		files.push_back(dir + "/itmt-pid-" + product + ".xml");
+			files.push_back("itmt-pid-" + product + "-" + sku + ".xml");
+		files.push_back("itmt-pid-" + product + ".xml");
 	}
-	for (const std::string &file : files) {
-		if (!access(file.c_str(), F_OK)) {
+	for (const std::string &name : files) {
+		std::string file = thd_find_config_file(name);
+
+		if (!file.empty()) {
 			thd_log_info("ITMT PID: using %s for this product\n", file.c_str());
 			load(file);
 			return;
 		}
 	}
 
-	load(dir + "/" "itmt-pid.xml");
+	std::string file = thd_find_config_file("itmt-pid.xml");
+
+	if (!file.empty())
+		load(file);
 }
 
 void cthd_itmt_pid_config::load(const std::string &filename) {
