@@ -132,6 +132,7 @@ it passes, so the marker is removed together with the fix.
 | Area | Scenarios |
 |---|---|
 | PPCC power limits | `psvt_throttle_restore`, `ppcc_pl1_only`, `rapl_msr_parking`, `rapl_bios_locked` |
+| RAPL without PPCC | `rapl_unlocked_pl1_restore` (boot PL1 above INT_MAX) |
 | Data vault | `vault_itmt_v1_short`, `vault_malformed_tables`, `vault_bad_count`, `vault_corrupt_header`, `vault_corrupt_adaptive_only_cpu`, `vault_missing_adaptive_only_cpu` |
 | Condition tables | `conditions_power_lid_tablet`, `conditions_oem_slider_temp`, `conditions_unsupported_fallback` |
 | Temperature limits, restore | `psvt_throttle_restore`, `reinit_while_throttled` |
