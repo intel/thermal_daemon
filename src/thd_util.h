@@ -41,6 +41,11 @@ int thd_strcasecmp_n(const char *param1, const char *param2);
 // Returns 0 on success, -1 on error
 int parse_int_value(const std::string &str, int *result, int min_val, int max_val);
 
+// Safe unsigned long long parsing with validation
+// Returns 0 on success, -1 on error
+int parse_ullong_value(const std::string &str, unsigned long long *result,
+		unsigned long long min_val, unsigned long long max_val);
+
 // Safe double parsing with validation
 // Returns 0 on success, -1 on error
 int parse_double_value(const std::string &str, double *result, double min_val, double max_val);
