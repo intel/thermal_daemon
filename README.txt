@@ -113,9 +113,7 @@ For build, follow the same procedure as Fedora.
 
 Releases
 
-Release 2.5.14-rc2
-This is a test release, for testing across a wide variety of platforms.
-
+Release 2.5.14
 - Adaptive mode power control:
   - PSVT entries with a step size and coefficients are controlled as the
 table describes: the limit is interpolated between a sensor's entries and
@@ -127,6 +125,9 @@ without the file the previous controller is used.
   - A power limit in force is kept over a change of the adaptive target
 while its trip is still exceeded, instead of resetting PL1 to its maximum.
   - Keep PL1 at the PL1MAX ceiling when not throttling.
+  - A PSVT step entry reached while another trip holds PL1, and the package
+draws just below that limit, starts from the PL1 in force instead of a small
+cut below it.
 
 - Configuration lookup: thermal-conf.xml and itmt-pid*.xml are read from the
 first of /var/run/thermald, /etc/thermald, /usr/local/share/thermald and
@@ -165,7 +166,10 @@ in zones defined by thermal-conf.xml; the engine lock is held while handling
 engine messages; sensors that need polling are tracked without a 32-bit
 limit; cooling device states and steps from D-Bus and thermal-conf.xml are
 limited; D-Bus SetUserMaxTemperature replies; a busy loop on a removed input
-device; CRLF line endings in the SPEL backend.
+device; CRLF line endings in the SPEL backend; an unlocked boot PL1 above
+INT_MAX microwatts is handled and restored; out of range adaptive power
+targets are ignored; RAPL falls back to PL1 when the power meter reads 0;
+stop on fanless 12-inch MacBooks (MacBook8,1, MacBook9,1, MacBook10,1).
 
 - Tools: thermald_live_plot.py plots package power, PL1/PL2 and zone
 temperatures live.
