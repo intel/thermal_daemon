@@ -127,6 +127,17 @@ $(BUILD)/clock_intervals.o: clock_intervals.cpp $(BUILD)/.flags
 	@mkdir -p $(dir $@)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SANITIZE) -c $< -o $@
 
+# The engine thread with a wrapped user preference
+all: $(BUILD)/engine_preference
+
+$(BUILD)/engine_preference: $(BUILD)/engine_preference.o $(BUILD)/main_stubs.o $(OBJS)
+	$(CXX) $(SANITIZE) $^ $(LDLIBS) \
+		-Wl,--wrap=_ZN15cthd_preference14get_preferenceEv -o $@
+
+$(BUILD)/engine_preference.o: engine_preference.cpp $(BUILD)/.flags
+	@mkdir -p $(dir $@)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SANITIZE) -c $< -o $@
+
 -include $(shell find $(BUILD) -name '*.d' 2>/dev/null)
 
 clean:

@@ -329,6 +329,12 @@ fake monotonic clock: a sampling period that starts in the clock's
 first second, and a failed clock read, which must neither act on a
 cooling device nor match a condition's dwell time.
 
+### Engine preference test (`unit/test_engine_preference.py`)
+
+`build/engine_preference` runs the engine thread with a 1 s poll interval
+and a zone that counts its polls: the `DISABLE` preference stops them, and
+`ENERGY_CONSERVE` sent more than a poll interval later starts them again.
+
 ### Fuzzing (`fuzz/`)
 
 libFuzzer mutates inputs and runs a parser on each; it stops at the
