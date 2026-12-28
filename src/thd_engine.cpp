@@ -235,12 +235,11 @@ void cthd_engine::thd_engine_thread() {
 					thz_last_uevent_time = tm;
 			}
 		}
-		if (n == 0 || (tm && (!thz_last_temp_ind_time
-				|| (tm - thz_last_temp_ind_time) >= poll_timeout_sec))) {
-			if (!status) {
-				thd_log_msg("Thermal Daemon is disabled\n");
-				continue;
-			}
+		bool poll_due = n == 0 || (tm && (!thz_last_temp_ind_time
+				|| (tm - thz_last_temp_ind_time) >= poll_timeout_sec));
+		if (poll_due && !status) {
+			thd_log_msg("Thermal Daemon is disabled\n");
+		} else if (poll_due) {
 			thd_engine_lock();
 			// Polling mode enabled. Trigger a temp change message
 			for (i = 0; i < zones.size(); ++i) {
@@ -273,6 +272,10 @@ void cthd_engine::thd_engine_thread() {
 				thd_log_debug("Terminating thread..\n");
 			}
 		}
+
+		/* Disabled: only handle messages, one of them can enable it again */
+		if (!status)
+			continue;
 
 		if (tm && (!thz_last_update_event_time
 				|| (tm - thz_last_update_event_time) >= thd_poll_interval)) {
