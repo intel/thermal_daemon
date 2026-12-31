@@ -397,6 +397,8 @@ class Guest:
         args = []
         if p.get("zones"):
             args.append("zone_names=" + ",".join(p["zones"]))
+        if p.get("idle_zones"):
+            args.append("idle_zones=" + ",".join(p["idle_zones"]))
         if p.get("cdevs"):
             args.append("cdev_names=" + ",".join(p["cdevs"]))
         coretemp = p.get("coretemp")

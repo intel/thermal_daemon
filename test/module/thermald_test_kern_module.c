@@ -21,6 +21,10 @@
  *   zone_name=NAME      create only one zone called NAME (legacy)
  *   zone_names=A,B,...  also create zones with these types, e.g. the
  *                       participant names used in a test GDDV (SEN2, VR1)
+ *   idle_zones=A,B,...  as zone_names, but like INT340X sensors that the
+ *                       firmware starts late: two writable trips without a
+ *                       temperature, and the zone reads 0.05 C until
+ *                       trip_point_1_temp is set
  *   cdev_names=A,B,...  also create cooling devices with these types
  *                       (max state 100), e.g. intel_powerclamp, which
  *                       thermald's dynamic zones for virtual sensors need
@@ -97,6 +101,11 @@ static char *zone_names[MAX_NAMED_ZONES];
 static int nr_zone_names;
 module_param_array(zone_names, charp, &nr_zone_names, 0444);
 MODULE_PARM_DESC(zone_names, "Extra thermal zone types to create");
+
+static char *idle_zones[MAX_NAMED_ZONES];
+static int nr_idle_zones;
+module_param_array(idle_zones, charp, &nr_idle_zones, 0444);
+MODULE_PARM_DESC(idle_zones, "Zone types that read 0.05 C until trip 1 is set");
 
 #define MAX_NAMED_CDEVS	8
 static char *cdev_names[MAX_NAMED_CDEVS];
@@ -179,6 +188,7 @@ struct thermald_sensor {
 	struct thermal_trip *trips;
 	int num_trips;
 	int temp;
+	bool idle;
 	char name[THERMAL_NAME_LENGTH];
 };
 
@@ -189,7 +199,7 @@ struct thermald_cdev {
 };
 
 static struct thermald_sensor *sensors[SENSOR_COUNT];
-static struct thermald_sensor *named_sensors[MAX_NAMED_ZONES];
+static struct thermald_sensor *named_sensors[2 * MAX_NAMED_ZONES];
 static struct thermald_cdev *cdevs[CDEV_COUNT];
 static struct thermald_cdev *named_cdevs[MAX_NAMED_CDEVS];
 
@@ -198,7 +208,22 @@ static int sys_get_curr_temp(struct thermal_zone_device *tzd,
 {
 	struct thermald_sensor *sensor = thermal_zone_device_priv(tzd);
 
-	*temp = READ_ONCE(sensor->temp);
+	/* 0 C as an ACPI _TMP, 2732 dK, is 50 mC */
+	*temp = READ_ONCE(sensor->idle) ? 50 : READ_ONCE(sensor->temp);
+
+	return 0;
+}
+
+static int idle_set_trip_temp(struct thermal_zone_device *tzd,
+			      const struct thermal_trip *trip, int temp)
+{
+	struct thermald_sensor *sensor = thermal_zone_device_priv(tzd);
+	int id = THERMAL_TRIP_PRIV_TO_INT(trip->priv);
+
+	pr_info("thermald_test: %s alert %d set to %d\n", sensor->name, id,
+		temp);
+	if (id == 1)
+		WRITE_ONCE(sensor->idle, false);
 
 	return 0;
 }
@@ -207,7 +232,12 @@ static struct thermal_zone_device_ops tzone_ops = {
 	.get_temp = sys_get_curr_temp,
 };
 
-static int init_trips(struct thermald_sensor *sensor, int num_trips)
+static struct thermal_zone_device_ops idle_tzone_ops = {
+	.get_temp = sys_get_curr_temp,
+	.set_trip_temp = idle_set_trip_temp,
+};
+
+static int init_trips(struct thermald_sensor *sensor, int num_trips, bool idle)
 {
 	struct thermal_trip *trips;
 	int i;
@@ -222,8 +252,11 @@ static int init_trips(struct thermald_sensor *sensor, int num_trips)
 		return -ENOMEM;
 
 	for (i = 0; i < num_trips; ++i) {
-		trips[i].temperature = 40000;
+		trips[i].temperature = idle ? THERMAL_TEMP_INVALID : 40000;
 		trips[i].type = THERMAL_TRIP_PASSIVE;
+		trips[i].priv = THERMAL_INT_TO_TRIP_PRIV(i);
+		if (idle)
+			trips[i].flags = THERMAL_TRIP_FLAG_RW_TEMP;
 	}
 
 	sensor->trips = trips;
@@ -232,8 +265,8 @@ static int init_trips(struct thermald_sensor *sensor, int num_trips)
 	return 0;
 }
 
-static struct thermald_sensor *create_test_tzone(int id, const char *_name,
-						 int num_trips)
+static struct thermald_sensor *__create_test_tzone(int id, const char *_name,
+						   int num_trips, bool idle)
 {
 	struct thermald_sensor *sensor;
 
@@ -241,12 +274,13 @@ static struct thermald_sensor *create_test_tzone(int id, const char *_name,
 	if (!sensor)
 		return NULL;
 
-	if (init_trips(sensor, num_trips)) {
+	if (init_trips(sensor, num_trips, idle)) {
 		kfree(sensor);
 		return NULL;
 	}
 
 	sensor->temp = 10000;
+	sensor->idle = idle;
 	if (!_name)
 		snprintf(sensor->name, sizeof(sensor->name), "thd_test_%d", id);
 	else
@@ -254,7 +288,7 @@ static struct thermald_sensor *create_test_tzone(int id, const char *_name,
 
 	sensor->tzone = thermal_zone_device_register_with_trips(sensor->name,
 			sensor->trips, sensor->num_trips,
-			sensor, &tzone_ops,
+			sensor, idle ? &idle_tzone_ops : &tzone_ops,
 			NULL, 0, 0);
 
 	if (IS_ERR(sensor->tzone)) {
@@ -264,6 +298,12 @@ static struct thermald_sensor *create_test_tzone(int id, const char *_name,
 	}
 
 	return sensor;
+}
+
+static struct thermald_sensor *create_test_tzone(int id, const char *_name,
+						 int num_trips)
+{
+	return __create_test_tzone(id, _name, num_trips, false);
 }
 
 static void destroy_test_tzone(struct thermald_sensor *sensor)
@@ -382,7 +422,7 @@ static struct thermald_sensor *find_sensor(const char *name)
 	for (i = 0; i < SENSOR_COUNT; ++i)
 		if (sensors[i] && !strcmp(sensors[i]->name, name))
 			return sensors[i];
-	for (i = 0; i < MAX_NAMED_ZONES; ++i)
+	for (i = 0; i < ARRAY_SIZE(named_sensors); ++i)
 		if (named_sensors[i] && !strcmp(named_sensors[i]->name, name))
 			return named_sensors[i];
 
@@ -701,7 +741,7 @@ static ssize_t zone_temp_show(struct kobject *kobj, struct kobj_attribute *attr,
 		if (sensors[i])
 			len += sysfs_emit_at(buf, len, "%s %d\n",
 					sensors[i]->name, READ_ONCE(sensors[i]->temp));
-	for (i = 0; i < MAX_NAMED_ZONES; ++i)
+	for (i = 0; i < ARRAY_SIZE(named_sensors); ++i)
 		if (named_sensors[i])
 			len += sysfs_emit_at(buf, len, "%s %d\n",
 					named_sensors[i]->name,
@@ -1249,7 +1289,7 @@ static void destroy_all(void)
 		destroy_test_tzone(sensors[i]);
 		sensors[i] = NULL;
 	}
-	for (i = 0; i < MAX_NAMED_ZONES; ++i) {
+	for (i = 0; i < ARRAY_SIZE(named_sensors); ++i) {
 		destroy_test_tzone(named_sensors[i]);
 		named_sensors[i] = NULL;
 	}
@@ -1307,6 +1347,19 @@ static int __init thermald_init(void)
 		if (!named_sensors[i]) {
 			pr_err("thermald_test: can't create zone %s\n",
 			       zone_names[i]);
+			ret = -EINVAL;
+			goto err;
+		}
+	}
+
+	for (i = 0; i < nr_idle_zones; ++i) {
+		int id = nr_zone_names + i;
+
+		named_sensors[id] = __create_test_tzone(SENSOR_COUNT + id,
+							idle_zones[i], 2, true);
+		if (!named_sensors[id]) {
+			pr_err("thermald_test: can't create zone %s\n",
+			       idle_zones[i]);
 			ret = -EINVAL;
 			goto err;
 		}
