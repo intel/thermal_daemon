@@ -14,8 +14,9 @@ Checks, on the real platform (its own data vault, sensors and RAPL):
 
 thermald runs with --ignore-cpuid-check, so that platforms thermald
 would otherwise refuse can be tested too: pre-production CPU models not
-in its list yet, and Lenovo ThinkPads with DYTC (thinkpad_acpi
-dytc_lapmode), where the firmware normally owns thermal policy.
+in its list yet, and Lenovo laptops with DYTC (ThinkPad thinkpad_acpi
+dytc_lapmode, IdeaPad/MotoBook ideapad-laptop platform-profile), where
+the firmware normally owns thermal policy.
 --cpuid-check keeps thermald's normal platform check, to test that
 check itself.
 
