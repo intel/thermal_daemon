@@ -25,7 +25,8 @@ AM_CXXFLAGS = \
 
 EXTRA_DIST=Makefile.glib \
 	thermald.pc.in \
-	DEVELOPER.md
+	DEVELOPER.md \
+	test/unit/test_ideapad_dytc.cpp
 
 # Programs to build
 sbin_PROGRAMS = thermald
@@ -85,6 +86,7 @@ thermald_SOURCES = \
 	src/thd_sensor_rapl_power.cpp \
 	src/thd_zone_rapl_power.cpp \
 	src/thd_gddv.cpp \
+	src/thd_ideapad_dytc.cpp \
 	thermald-resource.c \
 	src/thd_lzma_dec.cpp \
 	src/LzmaDec.c \

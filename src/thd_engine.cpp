@@ -48,6 +48,7 @@
 #include "thd_cdev_gen_sysfs.h"
 #include "thd_util.h"
 #include "thd_int3400.h"
+#include "thd_ideapad_dytc.h"
 #include "thd_platform.h"
 #include "thd_platform_intel.h"
 #include "thd_platform_arm.h"
@@ -101,6 +102,27 @@ bool cthd_engine::check_thinkpad_dytc() {
 
 	thd_log_warn("[%s] present: Thermald can't run on this platform; stopping\n",
 			path);
+#ifdef GLIB_SUPPORT
+	thd_request_shutdown();
+#else
+	kill(getpid(), SIGTERM);
+#endif
+	return true;
+}
+
+bool cthd_engine::check_ideapad_dytc() {
+	// Lenovo IdeaPad/MotoBook platforms expose DYTC through the
+	// ideapad_laptop driver as a platform-profile handler named
+	// "ideapad-laptop" (kernel >= 6.14: /sys/class/platform-profile/*/name).
+	// Like ThinkPad DYTC, firmware then owns thermal/power policy and
+	// thermald must not run on this platform (#645).
+	if (ignore_platform_check)
+		return false;
+
+	if (!ideapad_platform_profile_present("/sys/class/platform-profile"))
+		return false;
+
+	thd_log_warn("ideapad-laptop DYTC present: Thermald can't run on this platform; stopping\n");
 #ifdef GLIB_SUPPORT
 	thd_request_shutdown();
 #else
@@ -189,7 +211,8 @@ void cthd_engine::thd_engine_thread() {
 	int poll_timeout_sec = poll_timeout_msec / 1000;
 
 	thd_log_info("thd_engine_thread begin\n");
-	if (check_thinkpad_dytc() || check_unsupported_dmi())
+	if (check_thinkpad_dytc() || check_ideapad_dytc() ||
+	check_unsupported_dmi())
 		return;
 
 	for (;;) {
