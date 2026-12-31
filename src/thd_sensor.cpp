@@ -116,6 +116,43 @@ int cthd_sensor::set_threshold(int index, int temp) {
 
 }
 
+/*
+ * Some firmware starts sampling an INT340X sensor only when an alert
+ * temperature is set (PAT1, auxiliary trip 1), e.g. SEN1 on the ASUS
+ * ExpertBook B7402FEA. Until then the sensor reads 0 C. Set the alert if the
+ * sensor reads 0 C and has none. This is needed in polling mode too, where
+ * set_threshold() doesn't write the trips.
+ */
+#define SENSOR_IDLE_TEMP	1000
+#define SENSOR_ALERT_TRIP	"trip_point_1_temp"
+#define SENSOR_ALERT_UNSET	(-273000)
+
+int cthd_sensor::start_idle_sensor(int temp) {
+	int alert = 0;
+
+	if (type != SENSOR_TYPE_THERMAL_SYSFS || virtual_sensor || temp <= 0)
+		return THD_ERROR;
+
+	if (read_temperature() >= SENSOR_IDLE_TEMP)
+		return THD_SUCCESS;
+
+	if (!sensor_sysfs.exists(SENSOR_ALERT_TRIP)
+			|| sensor_sysfs.read(SENSOR_ALERT_TRIP, &alert) < 0
+			|| alert > SENSOR_ALERT_UNSET)
+		return THD_ERROR;
+
+	if (sensor_sysfs.write(SENSOR_ALERT_TRIP, std::to_string(temp)) <= 0) {
+		thd_log_info("Sensor %s reads 0 C, unable to set its alert\n",
+				type_str.c_str());
+		return THD_ERROR;
+	}
+
+	thd_log_info("Sensor %s reads 0 C, set its alert to %d to start it\n",
+			type_str.c_str(), temp);
+
+	return THD_SUCCESS;
+}
+
 void cthd_sensor::sensor_poll_trip(bool status) {
 	if (status)
 		thd_engine->thd_engine_poll_enable(index);

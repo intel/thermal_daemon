@@ -64,6 +64,7 @@ from platforms import idle_psvt, pl1max_target, ppcc, rapl
 
 PLATFORM = {
     "zones": ["SEN2"],                     # thermal zones to create
+    "idle_zones": ["SEN1"],                # read 0 C until trip 1 is set
     "initial_temps": {"SEN2": 35},         # C
     "rapl": rapl(),                        # fake RAPL, PL1 15 W at power on
     "switches": ["lid"],                   # uinput lid / tablet switches
@@ -134,7 +135,7 @@ it passes, so the marker is removed together with the fix.
 | PPCC power limits | `psvt_throttle_restore`, `ppcc_pl1_only`, `rapl_msr_parking`, `rapl_bios_locked` |
 | RAPL without PPCC | `rapl_unlocked_pl1_restore` (boot PL1 above INT_MAX) |
 | Data vault | `vault_itmt_v1_short`, `vault_malformed_tables`, `vault_bad_count`, `vault_corrupt_header`, `vault_corrupt_adaptive_only_cpu`, `vault_missing_adaptive_only_cpu` |
-| Condition tables | `conditions_power_lid_tablet`, `conditions_oem_slider_temp`, `conditions_unsupported_fallback` |
+| Condition tables | `conditions_power_lid_tablet`, `conditions_oem_slider_temp`, `conditions_idle_sensor`, `conditions_unsupported_fallback` |
 | Temperature limits, restore | `psvt_throttle_restore`, `reinit_while_throttled` |
 | Several zones, one cooling device | `multizone_shared_cdev` |
 | Data vault from /lib/firmware (test/manual/data_vault) | `vault_file_override`, `vault_file_examples`, `oem_condition_dbus` (OEM conditions simulated through D-Bus) |

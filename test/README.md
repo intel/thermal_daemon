@@ -368,6 +368,7 @@ thermald binary from this tree.
 | | `itmt_requires_idsp` | without the ITMT UUID in the IDSP the table is skipped and nothing throttles; with no other policy thermald writes ignore_adaptive and exits |
 | Condition tables | `conditions_power_lid_tablet` | target selection from AC/battery (UPower), lid and tablet-mode switches, in table order, through 6 switches |
 | | `conditions_oem_slider_temp` | target selection from OEM variables (ODVP), the power slider (power-profiles-daemon), a temperature, and two ANDed conditions |
+| | `conditions_idle_sensor` | a sensor that reads 0 C until its alert (trip 1) is set, as SEN1 on the ASUS B7402FEA: thermald sets the alert of a sensor used in conditions, and leaves other idle sensors alone |
 | | `conditions_motion` | Motion conditions are supported (evaluated as stationary) instead of forcing the fallback target |
 | | `conditions_unsupported_fallback` | when no condition set can be met, the highest-power target is applied |
 | Temperature limits, restore | `reinit_while_throttled` | after a D-Bus Reinit, thermald (still adaptive) controls PL1 and restores the original power-on PL1 on exit |
