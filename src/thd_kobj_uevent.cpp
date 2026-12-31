@@ -22,6 +22,8 @@
  *
  */
 
+#include <errno.h>
+
 #include "thd_kobj_uevent.h"
 #include "thd_common.h"
 
@@ -59,11 +61,18 @@ cthd_kobj_uevent::event_type cthd_kobj_uevent::check_for_event() {
 	char buffer[max_buffer_size];
 
 	len = recv(fd, buffer, sizeof(buffer) - 1, MSG_DONTWAIT);
+	/* Events were lost. One of them may have been for a new device. */
+	if (len < 0 && errno == ENOBUFS)
+		return DEVICE_ADDED_EVENT;
 	if (len <= 0)
 		return NO_EVENT;
 	buffer[len] = '\0';
 
 	return parse_event(buffer, len);
+}
+
+static bool has_prefix(const char *str, size_t len, const char *prefix) {
+	return len >= strlen(prefix) && !memcmp(str, prefix, strlen(prefix));
 }
 
 cthd_kobj_uevent::event_type cthd_kobj_uevent::parse_event(
@@ -72,6 +81,9 @@ cthd_kobj_uevent::event_type cthd_kobj_uevent::parse_event(
 	const size_t dev_path_len = strlen(dev_path);
 	const char *thinkpad_path = "/devices/platform/thinkpad_acpi";
 	const char *thermal_zone_prefix = "/devices/virtual/thermal/thermal_zone";
+	const char *thermal_prefix = "/devices/virtual/thermal/";
+	const char *powercap_prefix = "/devices/virtual/powercap/";
+	const char *add_action = "ACTION=add";
 	const char *int3400_name = "NAME=INT3400 Thermal";
 	/* THERMAL_EVENT_KEEP_ALIVE from include/linux/thermal.h */
 	const char *keep_alive_event = "EVENT=8";
@@ -79,6 +91,8 @@ cthd_kobj_uevent::event_type cthd_kobj_uevent::parse_event(
 	bool matched_registered_dev = false;
 	bool is_int3400 = false;
 	bool is_keep_alive = false;
+	bool is_add = false;
+	bool is_control_dev = false;
 	size_t offset = 0;
 
 	while (offset < len) {
@@ -96,6 +110,9 @@ cthd_kobj_uevent::event_type cthd_kobj_uevent::parse_event(
 					&& !memcmp(path, thermal_zone_prefix,
 							strlen(thermal_zone_prefix)))
 				is_thermal_zone_dev = true;
+			if (has_prefix(path, path_len, thermal_prefix)
+					|| has_prefix(path, path_len, powercap_prefix))
+				is_control_dev = true;
 			if (device_path[0] && path_len >= strlen(device_path)
 					&& !memcmp(path, device_path, strlen(device_path)))
 				matched_registered_dev = true;
@@ -105,12 +122,17 @@ cthd_kobj_uevent::event_type cthd_kobj_uevent::parse_event(
 		} else if (field_len == strlen(keep_alive_event)
 				&& !memcmp(field, keep_alive_event, field_len)) {
 			is_keep_alive = true;
+		} else if (field_len == strlen(add_action)
+				&& !memcmp(field, add_action, field_len)) {
+			is_add = true;
 		}
 		offset += field_len + 1;
 	}
 
 	if (is_thermal_zone_dev && is_int3400 && is_keep_alive)
 		return KEEP_ALIVE_EVENT;
+	if (is_add && is_control_dev)
+		return DEVICE_ADDED_EVENT;
 	if (matched_registered_dev)
 		return THERMAL_EVENT;
 

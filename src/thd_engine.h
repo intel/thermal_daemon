@@ -25,6 +25,7 @@
 #ifndef THD_ENGINE_H_
 #define THD_ENGINE_H_
 
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -70,9 +71,20 @@ typedef struct {
 	unsigned long msg[MAX_MSG_SIZE];
 } message_capsul_t;
 
+// Names of thermal devices: "zone:<type>", "cdev:<type>", "rapl", "rapl-mmio"
+typedef std::set<std::string> device_set_t;
+
 class cthd_engine {
 
 protected:
+	// The devices of each adaptive table entry that had a device missing when
+	// adaptive mode started. If all devices of one appear, thermald restarts.
+	static std::set<device_set_t> awaited_entries;
+	bool look_for_devices = false;
+	bool restart_requested = false;
+	static bool is_cpu_participant(const std::string &name);
+	static device_set_t present_devices();
+	void request_restart();
 	std::vector<std::unique_ptr<cthd_zone>> zones;
 	std::vector<std::unique_ptr<cthd_sensor>> sensors;
 	std::vector<std::unique_ptr<cthd_cdev>> cdevs;
@@ -118,7 +130,8 @@ private:
 
 	std::mutex thd_engine_mutex;
 
-	std::vector<std::string> zone_preferences;
+	std::map<int, std::string> zone_preferences;	// by zone number
+	bool waiting_only = false;
 	// Sensors that asked for polling: indexes can be 32 or more
 	std::set<unsigned int> poll_sensors;
 	std::set<unsigned int> fast_poll_sensors;
@@ -139,6 +152,7 @@ private:
 	bool check_thinkpad_dytc();
 	bool check_unsupported_dmi();
 	void handle_keep_alive_event();
+	bool retry_adaptive();
 
 public:
 	static constexpr int max_thermal_zones = 10;
@@ -169,6 +183,11 @@ public:
 
 	bool set_preference(const int pref);
 	void thd_engine_terminate();
+	void release_control();
+	// Only waits for the devices of adaptive mode, see thd_engine_init()
+	bool is_waiting_only() const {
+		return waiting_only;
+	}
 	void thd_engine_calibrate();
 	int thd_engine_set_user_max_temp(const char *zone_type,
 			const char *user_set_point);

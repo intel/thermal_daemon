@@ -75,6 +75,7 @@
 
 extern gboolean log_debug;
 void thd_request_shutdown();
+void thd_request_restart();
 
 // Log macros
 #define thd_log_fatal		g_error		// Print error and terminate

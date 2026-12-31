@@ -185,6 +185,18 @@ void thd_request_shutdown() {
 	}, nullptr);
 }
 
+// Exit with an error, for Restart=on-failure
+void thd_request_restart() {
+	g_idle_add([](gpointer) -> gboolean {
+		if (thd_engine)
+			thd_engine->release_control();
+		clean_up_lockfile();
+		exit(EXIT_FAILURE);
+
+		return FALSE;
+	}, nullptr);
+}
+
 gboolean log_debug = FALSE;
 
 // main function
