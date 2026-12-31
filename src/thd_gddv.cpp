@@ -1611,7 +1611,7 @@ int cthd_gddv::verify_condition(const struct condition& condition) {
 	if (condition.condition == OS_type)
 		return 0;
 	/* Unknown condition, see evaluate_workload_condition() and issue #663 */
-	if (condition.condition == (adaptive_condition) 85)
+	if (condition.condition == Unk85)
 		return 0;
 
 	/*
@@ -1982,7 +1982,7 @@ int cthd_gddv::evaluate_condition(struct condition& condition, int current_match
 
 	/* Condition 85 has no public definition; also compare against 3 (issue #663) */
 	if (condition.condition == Workload
-			|| condition.condition == (adaptive_condition) 85) {
+			|| condition.condition == Unk85) {
 		ret = evaluate_workload_condition(condition);
 	}
 
