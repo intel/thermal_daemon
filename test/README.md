@@ -371,6 +371,7 @@ thermald binary from this tree.
 | | `conditions_motion` | Motion conditions are supported (evaluated as stationary) instead of forcing the fallback target |
 | | `conditions_unsupported_fallback` | when no condition set can be met, the highest-power target is applied |
 | Temperature limits, restore | `reinit_while_throttled` | after a D-Bus Reinit, thermald (still adaptive) controls PL1 and restores the original power-on PL1 on exit |
+| | `reinit_keepalive` | after D-Bus Reinit, thermald still receives uevents: it answers the firmware's keep-alive requests |
 | | `xml_pl1_staircase` | non-adaptive `thermal-conf.xml` (`configs/pl1_staircase.xml`): several passive trips in one zone, PL1 steps down and back up one trip at a time instead of jumping to the maximum, PL2 trip with a large hysteresis |
 | Several zones | `multizone_shared_cdev` | two zones on one cooling device: the stricter limit wins, one zone cooling doesn't release the other's limit, release when both are cool |
 | Data vault | `vault_itmt_v1_short` | the short ITMT v1 entry doesn't stop the adaptive engine |
