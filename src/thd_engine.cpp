@@ -48,6 +48,7 @@
 #include "thd_cdev_gen_sysfs.h"
 #include "thd_util.h"
 #include "thd_int3400.h"
+#include "thd_ideapad_dytc.h"
 #include "thd_platform.h"
 #include "thd_platform_intel.h"
 #include "thd_platform_arm.h"
@@ -118,25 +119,7 @@ bool cthd_engine::check_ideapad_dytc() {
 	if (ignore_platform_check)
 		return false;
 
-	const char *base_path = "/sys/class/platform-profile";
-	DIR *dir = opendir(base_path);
-	if (!dir)
-		return false;
-
-	bool found = false;
-	struct dirent *entry;
-	while (!found && (entry = readdir(dir)) != nullptr) {
-		if (entry->d_name[0] == '.')
-			continue;
-		std::ifstream name_f(std::string(base_path) + "/" +
-			entry->d_name + "/name");
-		std::string name;
-		if (std::getline(name_f, name) && name == "ideapad-laptop")
-			found = true;
-	}
-	closedir(dir);
-
-	if (!found)
+	if (!ideapad_platform_profile_present("/sys/class/platform-profile"))
 		return false;
 
 	thd_log_warn("ideapad-laptop DYTC present: Thermald can't run on this platform; stopping\n");
