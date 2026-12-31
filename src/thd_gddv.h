@@ -99,6 +99,7 @@ enum adaptive_condition : uint32_t { // NOLINT(performance-enum-size)
 	Battery_percentage,
 	Battery_count,
 	Power_slider,
+	Unk85 = 85,
 	OS_type = 86
 };
 

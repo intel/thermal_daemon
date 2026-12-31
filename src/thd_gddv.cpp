@@ -1610,6 +1610,9 @@ int cthd_gddv::verify_condition(const struct condition& condition) {
 		return 0;
 	if (condition.condition == OS_type)
 		return 0;
+	/* Unknown condition, see evaluate_workload_condition() and issue #663 */
+	if (condition.condition == Unk85)
+		return 0;
 
 	/*
 	 * Software-OEM conditions are set at runtime by OEM software through
@@ -1977,7 +1980,9 @@ int cthd_gddv::evaluate_condition(struct condition& condition, int current_match
 		ret = evaluate_ac_condition(condition);
 	}
 
-	if (condition.condition == Workload) {
+	/* Condition 85 has no public definition; also compare against 3 (issue #663) */
+	if (condition.condition == Workload
+			|| condition.condition == Unk85) {
 		ret = evaluate_workload_condition(condition);
 	}
 
