@@ -26,6 +26,7 @@ DOMAINS = {
     "mmio": POWERCAP + "/intel-rapl-mmio/intel-rapl-mmio:0",
 }
 DBUS_SOCKET = "/run/thermald-test-dbus.sock"
+READY = "Start main loop"
 DBUS_CONF = """<!DOCTYPE busconfig PUBLIC
  "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
@@ -154,6 +155,7 @@ class Guest:
             # power-profiles-daemon, as on a minimal system
             env["DBUS_SYSTEM_BUS_ADDRESS"] = "unix:path=/nonexistent"
         self.log_file = open(self.log_path, "a")
+        self._earlier_starts = self.log().count(READY)
         self.proc = subprocess.Popen(args, stdout=self.log_file,
                                      stderr=subprocess.STDOUT, env=env)
         self._start_sampling()
@@ -214,6 +216,18 @@ class Guest:
         self._insmod()
         for zone, celsius in self.platform.get("initial_temps", {}).items():
             self.set_temp(zone, celsius)
+
+    def add_zone(self, zone, celsius):
+        """Create one more thermal zone, like a driver that probes late."""
+        write(TEST_SYSFS + "/zone_add", zone)
+        self.set_temp(zone, celsius)
+
+    def zone_policies(self):
+        """Governor of each thermal zone: {(directory, type): policy}."""
+        base = "/sys/class/thermal"
+        return {(d, read("%s/%s/type" % (base, d))):
+                read("%s/%s/policy" % (base, d))
+                for d in os.listdir(base) if d.startswith("thermal_zone")}
 
     def _set_switch(self, kind, value):
         from evdev import ecodes
@@ -379,8 +393,10 @@ class Guest:
             time.sleep(0.25)
 
     def wait_ready(self, timeout=30):
-        """Wait until thermald's main loop runs (all startup paths log it)."""
-        self.wait_log("Start main loop", timeout)
+        """Wait until the main loop of the thermald started last runs (all
+        startup paths log it)."""
+        self.wait_until(lambda: self.log().count(READY) > self._earlier_starts,
+                        timeout, "log line containing %r" % READY)
 
     def wait_log(self, text, timeout=30):
         self.wait_until(lambda: text in self.log(), timeout,

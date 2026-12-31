@@ -384,7 +384,13 @@ thermald binary from this tree.
 | | `input_switch_removed` | removing the lid switch device doesn't make thermald spin, the lid then counts as open (PR #611) |
 | | `notify_platform_imok` | NotifyPlatform targets call IETM.IMOK with their argument, only for IETM (PR #613) |
 | | `ignore_adaptive_flow` | when no adaptive zone can be created thermald writes ignore_adaptive and exits; the next start runs non-adaptive |
-| | `late_devices_retry` | the zone and RAPL appear only after thermald started, as when drivers probe late at boot: thermald exits without writing ignore_adaptive and the next start runs adaptive, once per boot |
+| | `late_devices_retry` | the zone and RAPL appear only after adaptive mode gave up, as when drivers probe late at boot: the next start runs non-adaptive for as long as they are missing, exits when they are there and udev is idle, and the start after that runs adaptive |
+| | `late_devices_other` | other devices than the PSVT needs appear: thermald stays non-adaptive and doesn't restart, nor after the user emptied ignore_adaptive |
+| | `late_devices_partial` | a zone appears after adaptive mode installed the rest of the table: thermald starts again and throttles for it too |
+| | `late_devices_virtual_sensor` | the PSVT uses a virtual sensor: thermald waits for its source sensor |
+| | `late_devices_while_throttling` | the awaited zone appears while the default engine throttles: intel_pstate is released and every zone gets its own governor back |
+| | `late_devices_reinit` | D-Bus Reinit while waiting: thermald still notices the devices |
+| | `late_devices_adaptive_only_cpu` | `late_devices_retry` on an adaptive-only CPU: thermald waits without polling, the kernel controls the zones, and D-Bus Reinit doesn't start the default engine |
 | D-Bus | `dbus_fuzz_adaptive`, `dbus_fuzz_default` | 3000 random calls (fixed seed) to every D-Bus method except Terminate, with the method list and argument types read from `src/thd_dbus_interface.xml`: names of real and missing zones, sensors and cooling devices, path traversal, printf conversions, long and non-ASCII strings, 0, -1, INT_MIN/INT_MAX, UINT32_MAX, NaN, infinity. thermald (the ASan + UBSan build) must answer every call, keep running, report no sanitizer error or leak and exit cleanly. In the adaptive engine and in the default engine with an XML config. Calls in `dbus_calls.log` |
 | Real vaults | `test_real_vault` (`real/real_vault.py`) | each private vault: stays adaptive, every PSVT target has a zone, PL1 within the PPCC range, power-on PL1 restored on exit, plus the `"vm"` expectations in its `.json` |
 
