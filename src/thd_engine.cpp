@@ -88,6 +88,13 @@ cthd_engine::cthd_engine(std::string _uuid) :
 }
 
 cthd_engine::~cthd_engine() {
+	/*
+	 * D-Bus Reinit creates a new engine in the same process. It can't bind
+	 * its uevent socket while this one is open.
+	 */
+	if (uevent_fd >= 0)
+		kobj_uevent.kobj_uevent_close();
+
 	if (parser_init_done)
 		parser.parser_deinit();
 }
