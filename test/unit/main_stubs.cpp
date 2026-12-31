@@ -20,3 +20,4 @@ gint own_id = 0;
 
 /* main.cpp schedules the daemon's shutdown; nothing to stop here */
 void thd_request_shutdown() {}
+void thd_request_restart() {}

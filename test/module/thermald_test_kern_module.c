@@ -44,6 +44,8 @@
  *
  * Runtime control in /sys/kernel/thermald_test/:
  *   zone_temp       write "<zone type> <millicelsius>", read: all zones
+ *   zone_add        write a zone type to create one more zone, like a driver
+ *                   that probes late
  *   rapl_demand_uw  package power the simulated workload asks for
  *   rapl_locked     1: power limit writes fail with -rapl_lock_errno
  *   acpi_eval       write an ACPI method path (e.g. \\_SB.IETM.KALV) to
@@ -730,6 +732,25 @@ static ssize_t zone_temp_store(struct kobject *kobj, struct kobj_attribute *attr
 	return count;
 }
 
+static ssize_t zone_add_store(struct kobject *kobj, struct kobj_attribute *attr,
+			      const char *buf, size_t count)
+{
+	char name[THERMAL_NAME_LENGTH];
+	int i;
+
+	if (sscanf(buf, "%19s", name) != 1)
+		return -EINVAL;
+
+	for (i = 0; i < MAX_NAMED_ZONES; ++i) {
+		if (named_sensors[i])
+			continue;
+		named_sensors[i] = create_test_tzone(SENSOR_COUNT + i, name, 0);
+		return named_sensors[i] ? count : -EINVAL;
+	}
+
+	return -ENOSPC;
+}
+
 static ssize_t rapl_demand_show(struct kobject *kobj, struct kobj_attribute *attr,
 				char *buf)
 {
@@ -1207,6 +1228,8 @@ static struct kobj_attribute control_attribute =
 		__ATTR(control_state, 0644, control_show, control_store);
 static struct kobj_attribute zone_temp_attribute =
 		__ATTR(zone_temp, 0644, zone_temp_show, zone_temp_store);
+static struct kobj_attribute zone_add_attribute =
+		__ATTR(zone_add, 0200, NULL, zone_add_store);
 static struct kobj_attribute rapl_demand_attribute =
 		__ATTR(rapl_demand_uw, 0644, rapl_demand_show, rapl_demand_store);
 static struct kobj_attribute rapl_locked_attribute =
@@ -1224,6 +1247,7 @@ static struct attribute *thermald_attrs[] = {
 	&sensor_attribute.attr,
 	&control_attribute.attr,
 	&zone_temp_attribute.attr,
+	&zone_add_attribute.attr,
 	&rapl_demand_attribute.attr,
 	&rapl_locked_attribute.attr,
 	&rapl_log_attribute.attr,

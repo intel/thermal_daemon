@@ -543,10 +543,17 @@ Several distinct paths, worth knowing because they look different in the log:
   bails immediately, so the restarted daemon runs the default engine. If a user
   reports "thermald restarted once at boot and now behaves differently", this is
   why. Removing the file re-enables adaptive mode on the next start.
-  Exception: if thermal zones, cooling devices or powercap zones appeared
-  since the engine read them (at boot, drivers can probe after thermald
-  starts), thermald creates `adaptive_retried` instead, so the restart tries
-  adaptive mode once more. This happens once per boot.
+  At boot, drivers can probe after thermald starts, so the devices may only be
+  late. `ignore_adaptive` therefore has a line for each table entry that had a
+  device missing, with the names of its devices, e.g. `rapl zone:SEN2`. The
+  default engine looks for them when a uevent reports a new thermal or powercap
+  device. When all devices of an entry are there and udev is idle,
+  `retry_adaptive()` removes the file and lets systemd start thermald in
+  adaptive mode again. There is no time limit. On a CPU that is only supported
+  in adaptive mode, the default engine controls nothing while it waits. Empty
+  the file to disable adaptive mode until it is removed.
+  Adaptive mode with only a part of its table looks for the rest in the same
+  way.
 
 ### 7.7 Re-evaluation
 
@@ -663,7 +670,7 @@ or run its data vault in the VM suite (`test/run_all.sh --vault-dir`).
 | `/etc/thermald/thermal-cpu-cdev-order.xml` | override the default CPU cooling device order |
 | `/var/run/thermald/thd_preference.conf` | persisted user preference |
 | `/var/run/thermald/thd_user_psv_temp.<zone>.conf`, `thd_user_set_max.<zone>.conf` | per-zone overrides set over D-Bus |
-| `/var/run/thermald/ignore_adaptive` | marker that disables adaptive mode |
+| `/var/run/thermald/ignore_adaptive` | marker that disables adaptive mode, with the table entries whose devices thermald waits for |
 | `/var/run/thermald/debug_mode` | marker that enables debug extras |
 | `/var/run/thermald/thermald.pid` | single-instance lock |
 

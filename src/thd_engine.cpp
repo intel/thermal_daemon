@@ -31,6 +31,7 @@
  *   a change notification on the associated cthd_zone to read and process.
  */
 
+#include <algorithm>
 #include <dirent.h>
 #include <errno.h>
 #include <sys/types.h>
@@ -182,6 +183,122 @@ void cthd_engine::handle_keep_alive_event() {
 				arg, int3400_base_path.c_str());
 }
 
+std::set<device_set_t> cthd_engine::awaited_entries;
+
+// The CPU is TCPU, B0D4 or TCPU_PCI, see cpu_participant_name()
+bool cthd_engine::is_cpu_participant(const std::string &name) {
+	return !name.compare(0, 4, "TCPU") || !name.compare(0, 4, "B0D4");
+}
+
+/*
+ * Look in sysfs, not in the zones and cdevs of the engine: those are read
+ * once, when it starts.
+ */
+device_set_t cthd_engine::present_devices() {
+	static const struct {
+		const char *prefix;
+		const char *kind;
+	} classes[] = { { "thermal_zone", "zone:" }, { "cooling_device", "cdev:" } };
+	device_set_t devices;
+
+	DIR *dir = opendir("/sys/class/thermal");
+	if (dir) {
+		struct dirent *entry;
+		while ((entry = readdir(dir)) != nullptr) {
+			for (const auto &c : classes) {
+				if (strncmp(entry->d_name, c.prefix, strlen(c.prefix)) != 0)
+					continue;
+
+				std::ifstream file(std::string("/sys/class/thermal/")
+						+ entry->d_name + "/type");
+				std::string type;
+				if (std::getline(file, type))
+					devices.insert(c.kind
+							+ (is_cpu_participant(type) ? "TCPU" : type));
+			}
+		}
+		closedir(dir);
+	}
+
+	if (!access("/sys/class/powercap/intel-rapl:0", F_OK))
+		devices.insert("rapl");
+	if (!access("/sys/class/powercap/intel-rapl-mmio:0", F_OK)) {
+		devices.insert("rapl");
+		devices.insert("rapl-mmio");
+	}
+
+	return devices;
+}
+
+/*
+ * Drivers can probe after thermald started, above all at boot. If all devices
+ * of a table entry that had one missing are there now, let systemd start
+ * thermald in adaptive mode again.
+ *
+ * Returns false if it is too early to tell: while udev is loading drivers,
+ * more devices of the table may be about to appear.
+ */
+bool cthd_engine::retry_adaptive() {
+	static constexpr char flag[] = TDRUNDIR "/ignore_adaptive";
+
+	if (awaited_entries.empty())
+		return true;
+
+	if (!access("/run/udev/queue", F_OK))
+		return false;
+
+	const device_set_t devices = present_devices();
+	for (const auto &entry : awaited_entries) {
+		struct stat info;
+
+		if (!std::includes(devices.begin(), devices.end(), entry.begin(),
+				entry.end()))
+			continue;
+
+		// Emptied while thermald was running: the user disabled adaptive mode
+		if (!stat(flag, &info) && !info.st_size)
+			break;
+
+		if (unlink(flag) && errno != ENOENT) {
+			thd_log_warn("Failed to remove %s: %s\n", flag, strerror(errno));
+			break;
+		}
+
+		std::string names;
+		for (const auto &name : entry)
+			names += " " + name;
+		thd_log_msg("Devices appeared:%s, restart in adaptive mode via systemd\n",
+				names.c_str());
+		request_restart();
+		return true;
+	}
+
+	return true;
+}
+
+/*
+ * Exit with an error, so that systemd starts thermald again. The main loop
+ * does it, when thd_engine_start() has finished, with release_control().
+ */
+void cthd_engine::request_restart() {
+	restart_requested = true;
+#ifdef GLIB_SUPPORT
+	thd_request_restart();
+#else
+	giveup_thermal_control();
+	exit(EXIT_FAILURE);
+#endif
+}
+
+// Leave no throttled cooling device and no user_space governor behind
+void cthd_engine::release_control() {
+	thd_engine_lock();
+	for (const auto &zone : zones)
+		zone->zone_reset(1);
+	giveup_thermal_control();
+	thd_engine_unlock();
+}
+
 void cthd_engine::thd_engine_thread() {
 	unsigned int i;
 	int n;
@@ -192,11 +309,27 @@ void cthd_engine::thd_engine_thread() {
 	if (check_thinkpad_dytc() || check_unsupported_dmi())
 		return;
 
+	// Devices can have appeared before the uevent socket was open
+	look_for_devices = true;
+	bool update_due = true;
+
 	for (;;) {
 		if (terminate)
 			break;
 
-		n = poll(poll_fds, poll_fd_cnt, poll_timeout_msec);
+		// Adaptive mode with a part of its table looks only once per update,
+		// so that many late devices don't hit systemd's start limit
+		if (look_for_devices && status && (update_due || !adaptive_mode))
+			look_for_devices = !retry_adaptive();
+		if (restart_requested)
+			break;
+
+		// There is no uevent when udev becomes idle
+		int timeout = poll_timeout_msec;
+		if (timeout < 0 && look_for_devices)
+			timeout = def_poll_interval;
+
+		n = poll(poll_fds, poll_fd_cnt, timeout);
 		thd_log_debug("poll exit %d polls_fd event %d %d\n", n,
 				poll_fds[0].revents, poll_fds[1].revents);
 		if (n < 0) {
@@ -207,6 +340,9 @@ void cthd_engine::thd_engine_thread() {
 		rapl_power_meter.rapl_measure_power();
 		bool keep_alive_pending = false;
 
+		if (uevent_fd < 0)
+			look_for_devices = true;
+
 		if (uevent_fd >= 0 && (poll_fds[uevent_fd].revents & POLLIN)) {
 			cthd_kobj_uevent::event_type event = kobj_uevent.check_for_event();
 			if (event == cthd_kobj_uevent::THINKPAD_ACPI_EVENT
@@ -214,6 +350,8 @@ void cthd_engine::thd_engine_thread() {
 				break;
 			if (event == cthd_kobj_uevent::KEEP_ALIVE_EVENT) {
 				keep_alive_pending = true;
+			} else if (event == cthd_kobj_uevent::DEVICE_ADDED_EVENT) {
+				look_for_devices = true;
 			} else if (event == cthd_kobj_uevent::THERMAL_EVENT) {
 				time_t tm;
 
@@ -274,11 +412,14 @@ void cthd_engine::thd_engine_thread() {
 			}
 		}
 
-		if (tm && (!thz_last_update_event_time
-				|| (tm - thz_last_update_event_time) >= thd_poll_interval)) {
+		update_due = tm && (!thz_last_update_event_time
+				|| (tm - thz_last_update_event_time) >= thd_poll_interval);
+		if (update_due) {
 			thd_engine_lock();
 			update_engine_state();
 			thd_engine_unlock();
+			if (restart_requested)
+				break;
 			thz_last_update_event_time = tm;
 		}
 
@@ -415,6 +556,14 @@ int cthd_engine::thd_engine_init(bool ignore_cpuid_check, bool adaptive) {
 		if (!proc_list_matched) {
 			if ((parser_init() == THD_SUCCESS) && parser.platform_matched()) {
 				thd_log_msg("Unsupported cpu model, using thermal-conf.xml only\n");
+			} else if (!awaited_entries.empty()) {
+				// Only adaptive mode supports this CPU. Control nothing, leave
+				// that to the kernel, and wait for the devices without polling.
+				thd_log_msg("Unsupported cpu model without adaptive mode, waiting for its devices\n");
+				control_mode = COMPLEMENTRY;
+				waiting_only = true;
+				poll_interval_sec = 0;
+				return THD_SUCCESS;
 			} else {
 				thd_log_msg("Unsupported cpu model, use thermal-conf.xml file or run with --ignore-cpuid-check\n");
 				return THD_ERROR;
@@ -813,7 +962,7 @@ void cthd_engine::takeover_thermal_control() {
 
 					ret = sysfs.read(policy.str(), curr_policy);
 					if (ret >= 0) {
-						zone_preferences.push_back(std::move(curr_policy));
+						zone_preferences.emplace(i, std::move(curr_policy));
 						sysfs.write(policy.str(), "user_space");
 					}
 				}
@@ -846,7 +995,6 @@ void cthd_engine::giveup_thermal_control() {
 	DIR *dir;
 	struct dirent *entry;
 	const std::string base_path = "/sys/class/thermal/";
-	int cnt = 0;
 	if ((dir = opendir(base_path.c_str())) != nullptr) {
 		while ((entry = readdir(dir)) != nullptr) {
 			if (!strncmp(entry->d_name, "thermal_zone",
@@ -863,8 +1011,11 @@ void cthd_engine::giveup_thermal_control() {
 				std::ostringstream mode;
 
 				policy << "thermal_zone" << i << "/policy";
-				if (sysfs.exists(policy.str().c_str())) {
-					sysfs.write(policy.str(), zone_preferences[cnt++]);
+				// A zone that appeared since the takeover isn't in the map
+				auto pref = zone_preferences.find(i);
+				if (pref != zone_preferences.end()
+						&& sysfs.exists(policy.str().c_str())) {
+					sysfs.write(policy.str(), pref->second);
 				}
 				type << "thermal_zone" << i << "/type";
 				if (sysfs.exists(type.str().c_str())) {

@@ -75,7 +75,7 @@ protected:
 	uint64_t zone_source_target = 0;
 	bool notify_platform_active = false;
 	unsigned int notify_platform_arg = 0;
-	int thermal_devices_at_init = 0;
+	device_set_t devices_at_init;
 	int current_matched_target;
 
 	unsigned int get_keep_alive_imok_arg() override {
@@ -85,6 +85,10 @@ protected:
 	int set_itmt_target(struct adaptive_target &target);
 	int install_passive(struct psv *psv);
 	int install_psvt(struct psvt *psvt);
+	void add_zone_devices(const std::string& zone, device_set_t& devices,
+			int depth = 0);
+	void await_entry(const std::string& zone, const std::string& cdev);
+	static void read_awaited_entries();
 	int install_itmt(struct itmt_entry *itmt_entry);
 	void psvt_consolidate();
 	void set_trip(const std::string& device, const std::string& argument);

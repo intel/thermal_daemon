@@ -210,6 +210,12 @@ gboolean thd_dbus_interface_terminate(PrefObject *obj, GError **error) {
 gboolean thd_dbus_interface_reinit(PrefObject *obj, GError **error) {
 	bool exclusive_control = false;
 
+	// Below, the default engine would be forced on a CPU it doesn't support
+	if (thd_engine->is_waiting_only()) {
+		thd_log_info("Reinit: still waiting for the devices of adaptive mode\n");
+		return TRUE;
+	}
+
 	if (thd_engine->get_control_mode() == EXCLUSIVE)
 		exclusive_control = true;
 

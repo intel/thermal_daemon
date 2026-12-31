@@ -29,6 +29,7 @@
 #include <inttypes.h>
 #include <linux/input.h>
 #include <unistd.h>
+#include <algorithm>
 #include <climits>
 #include <cstdlib>
 #include <stdexcept>
@@ -37,6 +38,81 @@
 #include "thd_engine_adaptive.h"
 #include "thd_sensor_rapl_power.h"
 #include "thd_zone_dynamic.h"
+
+// Add the devices that provide a zone. A virtual sensor has no zone in sysfs,
+// it needs its source sensors.
+void cthd_engine_adaptive::add_zone_devices(const std::string& zone,
+		device_set_t& devices, int depth) {
+	for (const auto& vs : gddv.vsensors) {
+		if (depth > 4 || vs.vscts.empty()
+				|| vs.name.substr(0, vs.name.find_last_of('.')) != zone)
+			continue;
+
+		for (const auto& vsct : vs.vscts) {
+			std::string source = vsct.target.substr(
+					vsct.target.find_last_of('.') + 1);
+
+			if (vsct.coeff_type == 1)
+				devices.insert("rapl");
+			else
+				add_zone_devices(source, devices, depth + 1);
+		}
+		return;
+	}
+
+	devices.insert("zone:" + (is_cpu_participant(zone) ? "TCPU" : zone));
+}
+
+/*
+ * Wait for the devices of a table entry, unless all were there when the
+ * engine started: if the entry can't be installed then, a restart won't help.
+ */
+void cthd_engine_adaptive::await_entry(const std::string& zone,
+		const std::string& cdev) {
+	device_set_t devices;
+
+	add_zone_devices(zone, devices);
+	if (cdev == "rapl_controller_mmio")
+		devices.insert("rapl-mmio");
+	else
+		devices.insert(is_cpu_participant(cdev) ? "rapl" : "cdev:" + cdev);
+
+	// The names are from the firmware and are written to ignore_adaptive
+	for (const auto& name : devices) {
+		if (!std::all_of(name.begin(), name.end(), [](unsigned char c) {
+					return c > ' ' && c < 0x7f;
+				}))
+			return;
+	}
+
+	if (std::includes(devices_at_init.begin(), devices_at_init.end(),
+			devices.begin(), devices.end()))
+		return;
+
+	awaited_entries.insert(devices);
+	look_for_devices = true;
+}
+
+// ignore_adaptive has a line with the names of the devices for each entry
+void cthd_engine_adaptive::read_awaited_entries() {
+	std::ifstream file(TDRUNDIR "/ignore_adaptive");
+	std::string line;
+
+	while (std::getline(file, line)) {
+		std::istringstream names(line);
+		device_set_t devices;
+		std::string name;
+
+		while (names >> name)
+			devices.insert(name);
+		if (!devices.empty())
+			awaited_entries.insert(devices);
+	}
+
+	if (!awaited_entries.empty())
+		thd_log_info("Waiting for the devices of %zu table entries\n",
+				awaited_entries.size());
+}
 
 int cthd_engine_adaptive::install_passive(struct psv *psv) {
 	std::string psv_zone;
@@ -51,13 +127,6 @@ int cthd_engine_adaptive::install_passive(struct psv *psv) {
 		psv_zone.pop_back();
 	}
 
-	psv_zone = cpu_participant_name(psv_zone, false);
-	cthd_zone *zone = search_zone(psv_zone);
-	if (!zone) {
-		thd_log_warn("Unable to find a zone for %s\n", psv_zone.c_str());
-		return THD_ERROR;
-	}
-
 	std::string psv_cdev;
 	pos = psv->source.find_last_of('.');
 	if (pos == std::string::npos)
@@ -67,6 +136,15 @@ int cthd_engine_adaptive::install_passive(struct psv *psv) {
 
 	while (!psv_cdev.empty() && psv_cdev.back() == '_') {
 		psv_cdev.pop_back();
+	}
+
+	await_entry(psv_zone, psv_cdev);
+
+	psv_zone = cpu_participant_name(psv_zone, false);
+	cthd_zone *zone = search_zone(psv_zone);
+	if (!zone) {
+		thd_log_warn("Unable to find a zone for %s\n", psv_zone.c_str());
+		return THD_ERROR;
 	}
 
 	cthd_cdev *cdev = search_cdev(psv_cdev);
@@ -319,6 +397,8 @@ int cthd_engine_adaptive::install_itmt(struct itmt_entry *itmt_entry) {
 	while (!itmt_zone.empty() && itmt_zone.back() == '_') {
 		itmt_zone.pop_back();
 	}
+
+	await_entry(itmt_zone, "rapl_controller_mmio");
 
 	itmt_zone = cpu_participant_name(itmt_zone, false);
 	cthd_zone *zone = search_zone(itmt_zone);
@@ -587,26 +667,6 @@ int cthd_engine_adaptive::install_psvt(struct psvt *psvt) {
 	return installed;
 }
 
-// Number of thermal zones, cooling devices and powercap zones
-static int thermal_device_count() {
-	int count = 0;
-
-	for (const char *path : { "/sys/class/thermal", "/sys/class/powercap" }) {
-		DIR *dir = opendir(path);
-		if (!dir)
-			continue;
-
-		struct dirent *entry;
-		while ((entry = readdir(dir)) != nullptr) {
-			if (entry->d_name[0] != '.')
-				count++;
-		}
-		closedir(dir);
-	}
-
-	return count;
-}
-
 void cthd_engine_adaptive::set_int3400_target(struct adaptive_target &target) {
 
 	/*
@@ -675,17 +735,15 @@ void cthd_engine_adaptive::set_int3400_target(struct adaptive_target &target) {
 		thd_log_warn("Adaptive policy couldn't create any zones\n");
 		thd_log_warn("Possibly some sensors in the PSVT are missing\n");
 
-		// At boot, drivers can probe after thermald started. If thermal
-		// devices appeared since, try adaptive mode once more.
-		const char *flag = "ignore_adaptive";
-		csys_fs retried(TDRUNDIR "/adaptive_retried");
-		if (thermal_device_count() > thermal_devices_at_init
-				&& !retried.exists()) {
-			thd_log_warn("Thermal devices appeared since startup, retry adaptive mode via systemd\n");
-			flag = "adaptive_retried";
-		} else {
-			thd_log_warn("Restart in non adaptive mode via systemd\n");
+		// At boot, drivers can probe after thermald started. The next start
+		// waits for the missing devices, see retry_adaptive().
+		std::string awaited;
+		for (const auto& entry : awaited_entries) {
+			for (const auto& name : entry)
+				awaited += name + " ";
+			awaited.back() = '\n';
 		}
+		thd_log_warn("Restart in non adaptive mode via systemd\n");
 
 		char *resolved_rundir = realpath(TDRUNDIR, nullptr);
 		if (!resolved_rundir) {
@@ -707,12 +765,16 @@ void cthd_engine_adaptive::set_int3400_target(struct adaptive_target &target) {
 					thd_log_warn("Insecure runtime dir permissions on %s (uid=%u mode=%o)\n",
 							resolved_rundir, st.st_uid, st.st_mode & 0777);
 				} else {
-					int fd = openat(dir_fd, flag,
+					int fd = openat(dir_fd, "ignore_adaptive",
 							O_CREAT | O_WRONLY | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
 					if (fd < 0) {
-						thd_log_warn("Failed to create %s/%s securely: %s\n",
-								resolved_rundir, flag, strerror(errno));
+						thd_log_warn("Failed to create %s/ignore_adaptive securely: %s\n",
+								resolved_rundir, strerror(errno));
 					} else {
+						if (write(fd, awaited.c_str(), awaited.size())
+								!= (ssize_t) awaited.size())
+							thd_log_warn("Failed to write %s/ignore_adaptive: %s\n",
+									resolved_rundir, strerror(errno));
 						close(fd);
 					}
 				}
@@ -720,7 +782,8 @@ void cthd_engine_adaptive::set_int3400_target(struct adaptive_target &target) {
 			}
 			free(resolved_rundir);
 		}
-		exit(EXIT_FAILURE);
+		request_restart();
+		return;
 	}
 
 	if (target.code == "PSV") {
@@ -732,6 +795,7 @@ void cthd_engine_adaptive::install_passive_default() {
 	thd_log_info("IETM_D0 processed\n");
 	zone_source_policy = ZONE_SOURCE_DEFAULT;
 	zone_source_target = 0;
+	awaited_entries.clear();
 
 	carry_capture();
 	for (unsigned int i = 0; i < zones.size(); ++i) {
@@ -1064,8 +1128,10 @@ void cthd_engine_adaptive::update_engine_state() {
 	if (dirty_codes.count("PL1PowerLimit"))
 		dirty_codes.insert("PL1MAX");
 
-	if (zone_changed)
+	if (zone_changed) {
 		int3400_installed = 0;
+		awaited_entries.clear();
+	}
 
 	// Apply top-level AP target first, then active dynamic-idsp sub-policies
 	// in declaration order so dynamic sub-policies take precedence on conflict.
@@ -1075,7 +1141,7 @@ void cthd_engine_adaptive::update_engine_state() {
 	auto apply_policy_targets = [&](
 			std::vector<struct adaptive_target> &targets,
 			uint64_t target_id, bool install_zones) {
-		for (size_t i = 0; i < targets.size(); ++i) {
+		for (size_t i = 0; i < targets.size() && !restart_requested; ++i) {
 			struct adaptive_target &t = targets[i];
 			if (t.target_id != target_id)
 				continue;
@@ -1106,6 +1172,9 @@ void cthd_engine_adaptive::update_engine_state() {
 		apply_policy_targets(sub.targets, (uint64_t) sub_targets[s],
 				zone_changed && new_zone_policy == (int) s);
 	}
+
+	if (restart_requested)
+		return;
 
 	if (winning_notify)
 		set_notify_platform(*winning_notify);
@@ -1155,6 +1224,8 @@ int cthd_engine_adaptive::thd_engine_init(bool ignore_cpuid_check,
 	size_t size;
 	int res;
 
+	awaited_entries.clear();
+
 	check_acpi_platform_profile();
 
 	thd_parse_features();
@@ -1178,6 +1249,7 @@ int cthd_engine_adaptive::thd_engine_init(bool ignore_cpuid_check,
 	csys_fs _sysfs(filename.str().c_str());
 	if (_sysfs.exists()) {
 		thd_log_info(TDRUNDIR "/ignore_adaptive exists, disabling adaptive\n");
+		read_awaited_entries();
 		return THD_ERROR;
 	}
 
@@ -1246,7 +1318,7 @@ int cthd_engine_adaptive::thd_engine_init(bool ignore_cpuid_check,
 	thd_ignore_default_control = 1;
 
 	/* Read the sensors/zones */
-	thermal_devices_at_init = thermal_device_count();
+	devices_at_init = present_devices();
 	res = cthd_engine::thd_engine_init(ignore_cpuid_check, adaptive);
 	if (res != THD_SUCCESS)
 		return res;
