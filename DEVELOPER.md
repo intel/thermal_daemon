@@ -455,7 +455,7 @@ thermald can evaluate only a subset of the ~80 DPTF condition types:
 | --- | --- |
 | `Default` | always true |
 | `Oem0`–`Oem5`, and OEM ids ≥ 0x1000 | `<int3400>/odvpN` sysfs |
-| `Temperature`, `Temperature_without_hysteresis` | a thermald sensor |
+| `Temperature`, `Temperature_without_hysteresis` | a thermald sensor; if it reads 0 C at startup and has no alert, its alert is set to start it |
 | `Lid_state` | libevdev, `SW_LID` |
 | `Power_source` | upower (AC vs battery) |
 | `Workload` | not really implemented; matches a fixed value |

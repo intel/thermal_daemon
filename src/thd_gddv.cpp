@@ -22,6 +22,7 @@
  * Author Name Matthew Garrett <mjg59@google.com>
  *
  */
+#include <algorithm>
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <errno.h>
@@ -1653,6 +1654,51 @@ int cthd_gddv::verify_conditions() {
 		thd_log_info("Unsupported conditions are present\n");
 
 	return result;
+}
+
+/*
+ * Start the sensors that temperature conditions depend on, see
+ * cthd_sensor::start_idle_sensor(). A sensor that stays at 0 C never matches a
+ * "greater or equal" condition, so the targets behind it are never used. The
+ * alert is the lowest temperature the conditions compare the sensor with.
+ */
+void cthd_gddv::start_idle_sensors() {
+	std::map<cthd_sensor*, int> alerts;
+
+	auto collect = [&](const std::vector<std::vector<struct condition>>& conds) {
+		for (const auto& condition_set : conds) {
+			for (const auto& condition : condition_set) {
+				if (condition.condition != Temperature
+						&& condition.condition
+								!= Temperature_without_hysteresis)
+					continue;
+
+				size_t pos = condition.device.find_last_of('.');
+				std::string name =
+						pos == std::string::npos ?
+								condition.device :
+								condition.device.substr(pos + 1);
+
+				cthd_sensor *sensor = thd_engine->search_sensor(
+						thd_engine->cpu_participant_name(name, true));
+				// Decikelvin, limited to 0-150 C as the table is untrusted
+				if (!sensor || condition.argument <= 2732
+						|| condition.argument > 4232)
+					continue;
+
+				int temp = ((int) condition.argument - 2732) * 100;
+				auto it = alerts.emplace(sensor, temp).first;
+				it->second = std::min(it->second, temp);
+			}
+		}
+	};
+
+	collect(conditions);
+	for (const auto& sub_policy : sub_policies)
+		collect(sub_policy.conditions);
+
+	for (const auto& alert : alerts)
+		alert.first->start_idle_sensor(alert.second);
 }
 
 int cthd_gddv::compare_condition(const struct condition& condition,

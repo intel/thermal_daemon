@@ -68,6 +68,7 @@ public:
 		return index;
 	}
 	int set_threshold(int index, int temp);
+	int start_idle_sensor(int temp);
 	;
 	void update_path(std::string str) {
 		if (!starts_with(str, "/sys/")) {

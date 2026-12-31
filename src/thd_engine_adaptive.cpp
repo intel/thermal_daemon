@@ -1415,6 +1415,8 @@ int cthd_engine_adaptive::thd_engine_start() {
 		return cthd_engine::thd_engine_start();
 	}
 
+	gddv.start_idle_sensors();
+
 	if (gddv.verify_conditions()) {
 		// This means that gddv has conditions which thermald can't support
 		// Doesn't mean that the conditions supported by thermald matches

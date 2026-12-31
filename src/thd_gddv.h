@@ -382,6 +382,7 @@ public:
 	std::unique_ptr<char[]> gddv_load(size_t *size);
 	void gddv_free(void);
 	int verify_conditions();
+	void start_idle_sensors();
 	int evaluate_conditions();
 	int evaluate_sub_policy(struct adaptive_sub_policy& policy);
 	void update_power_slider();
